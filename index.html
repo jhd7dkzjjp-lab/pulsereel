@@ -1295,7 +1295,7 @@
       <div class="control-row">
         <div class="control-label">
           <strong>動画の元音声を残す</strong>
-          <small>動画音声と追加音声を同時再生（iOSは端末ボタンで動画音量調整）</small>
+          <small>OFFで動画の音声をミュート（下のスライダーで0〜150%調整可能）</small>
         </div>
         <label class="toggle">
           <input type="checkbox" id="videoAudioToggle" checked>
@@ -1323,6 +1323,14 @@
           <input type="checkbox" id="audioLoopToggle" checked>
           <span class="toggle-track"></span>
         </label>
+      </div>
+
+      <div class="slider-block">
+        <div class="slider-head">
+          <strong>動画ファイルの音量</strong>
+          <span class="slider-val tabular" id="videoVolVal">100%</span>
+        </div>
+        <input type="range" id="videoVolRange" min="0" max="150" step="5" value="100">
       </div>
 
       <div class="slider-block">
@@ -1377,7 +1385,17 @@
           <strong>拍タイミング微調整（オフセット）</strong>
           <span class="slider-val tabular" id="offsetVal">0 ms</span>
         </div>
-        <input type="range" id="offsetRange" min="-300" max="300" step="10" value="0">
+        <input type="range" id="offsetRange" min="-1000" max="1000" step="10" value="0">
+        <div class="bpm-tools" style="justify-content:space-between;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-ghost" id="offsetMinusBtn" style="min-height:34px;padding:0 10px;font-size:12px;">-50ms</button>
+            <button type="button" class="btn-ghost" id="offsetResetBtn" style="min-height:34px;padding:0 10px;font-size:12px;">0ms</button>
+            <button type="button" class="btn-ghost" id="offsetPlusBtn" style="min-height:34px;padding:0 10px;font-size:12px;">+50ms</button>
+          </div>
+          <button type="button" class="btn-ghost" id="testSyncBtn" style="min-height:34px;padding:0 12px;font-size:12px;">▶ タイミング確認</button>
+        </div>
+        <canvas id="setupSyncCanvas" style="display:none;width:100%;height:50px;margin-top:8px;border-radius:8px;background:#0f1116;border:1px solid rgba(255,255,255,0.1);" aria-label="タイミング確認ミニレーン"></canvas>
+        <div id="setupSyncStatus" class="section-meta tabular" style="display:none;margin-top:5px;"></div>
       </div>
     </section>
 
@@ -1569,6 +1587,13 @@
         </div>
         <div class="slider-block">
           <div class="slider-head">
+            <strong>動画ファイルの音量</strong>
+            <span class="slider-val tabular" id="liveVideoVolVal">100%</span>
+          </div>
+          <input type="range" id="liveVideoVolRange" min="0" max="150" step="5" value="100">
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
             <strong>追加音声（ASMR等）</strong>
             <span class="slider-val tabular" id="liveOverlayVolVal">100%</span>
           </div>
@@ -1586,7 +1611,7 @@
             <strong>拍オフセット微調整</strong>
             <span class="slider-val tabular" id="liveOffsetVal">0 ms</span>
           </div>
-          <input type="range" id="liveOffsetRange" min="-300" max="300" step="10" value="0">
+          <input type="range" id="liveOffsetRange" min="-1000" max="1000" step="10" value="0">
         </div>
       </div>
 
@@ -1659,6 +1684,7 @@
         customBeatObjectUrl: null,
         customBeatName: '',
         videoAudioOn: true,
+        videoVolume: 1.0,
         syncAudioBpm: true,
         audioLoop: true,
         overlayVolume: 1.0,
@@ -1683,6 +1709,8 @@
         isPaused: false,
         isCompleted: false,
         audioCtx: null,
+        videoMediaSource: null,
+        videoGain: null,
         overlaySource: null,
         overlayGain: null,
         beatMasterGain: null,
@@ -1743,6 +1771,8 @@
         savedAudioBox: $('savedAudioBox'),
         savedAudioList: $('savedAudioList'),
         videoAudioToggle: $('videoAudioToggle'),
+        videoVolRange: $('videoVolRange'),
+        videoVolVal: $('videoVolVal'),
         syncAudioBpmToggle: $('syncAudioBpmToggle'),
         audioLoopToggle: $('audioLoopToggle'),
         overlayVolRange: $('overlayVolRange'),
@@ -1759,6 +1789,12 @@
         savedBeatList: $('savedBeatList'),
         offsetRange: $('offsetRange'),
         offsetVal: $('offsetVal'),
+        offsetMinusBtn: $('offsetMinusBtn'),
+        offsetResetBtn: $('offsetResetBtn'),
+        offsetPlusBtn: $('offsetPlusBtn'),
+        testSyncBtn: $('testSyncBtn'),
+        setupSyncCanvas: $('setupSyncCanvas'),
+        setupSyncStatus: $('setupSyncStatus'),
 
         storageFooter: $('storageFooter'),
         storageSummaryText: $('storageSummaryText'),
@@ -1797,6 +1833,8 @@
         mixerSheet: $('mixerSheet'),
         closeMixerBtn: $('closeMixerBtn'),
         liveVideoAudioToggle: $('liveVideoAudioToggle'),
+        liveVideoVolRange: $('liveVideoVolRange'),
+        liveVideoVolVal: $('liveVideoVolVal'),
         liveOverlayVolRange: $('liveOverlayVolRange'),
         liveOverlayVolVal: $('liveOverlayVolVal'),
         liveBeatVolRange: $('liveBeatVolRange'),
@@ -1896,6 +1934,31 @@
           state.beatMasterGain.connect(state.audioCtx.destination);
         }
         return state.audioCtx;
+      }
+
+      function ensureVideoAudioGraph() {
+        if (state.videoMediaSource && state.videoGain) return;
+        try {
+          const ctx = ensureAudioContext();
+          state.videoMediaSource = ctx.createMediaElementSource(dom.stageVideo);
+          state.videoGain = ctx.createGain();
+          state.videoGain.gain.value = state.videoAudioOn ? state.videoVolume : 0;
+          state.videoMediaSource.connect(state.videoGain);
+          state.videoGain.connect(ctx.destination);
+        } catch (_) {
+          // Fallback to HTMLMediaElement.volume if MediaElementSource is unavailable
+        }
+      }
+
+      function applyVideoAudioLevel() {
+        const effective = state.videoAudioOn ? state.videoVolume : 0;
+        dom.stageVideo.muted = effective <= 0.001;
+        if (state.videoGain && state.audioCtx) {
+          try { dom.stageVideo.volume = 1.0; } catch (_) {}
+          state.videoGain.gain.setTargetAtTime(effective, state.audioCtx.currentTime, 0.02);
+        } else {
+          try { dom.stageVideo.volume = clamp(effective, 0, 1); } catch (_) {}
+        }
       }
 
       function unlockIosAudioSync() {
@@ -2561,7 +2624,11 @@
             videoIds: state.videoFiles.map((v) => v.id).filter(Boolean),
             audioId: state.overlayId || null,
             customBeatId: state.customBeatId || null,
-            beatSoundMode: state.beatSoundMode
+            beatSoundMode: state.beatSoundMode,
+            videoVolume: Math.round(state.videoVolume * 100),
+            overlayVolume: Math.round(state.overlayVolume * 100),
+            beatVolume: Math.round(state.beatVolume * 100),
+            offsetMs: state.offsetMs
           };
           localStorage.setItem(STORAGE_KEY_LAST_SEL, JSON.stringify(payload));
         } catch (_) {}
@@ -2619,10 +2686,10 @@
         const nextUrl = URL.createObjectURL(blob);
         const prevUrl = state.currentObjectUrl;
 
-        video.muted = !state.videoAudioOn;
         video.loop = state.videoFiles.length === 1;
         video.src = nextUrl;
         state.currentObjectUrl = nextUrl;
+        applyVideoAudioLevel();
 
         // Immediately release previous ObjectURL to prevent iOS OOM crash
         if (prevUrl) {
@@ -2640,6 +2707,7 @@
               const retry = () => {
                 video.removeEventListener('canplay', retry);
                 if (state.isRunning && !state.isPaused) {
+                  applyVideoAudioLevel();
                   video.play().catch(() => {});
                 }
               };
@@ -2701,6 +2769,10 @@
 
       dom.stageVideo.addEventListener('playing', () => {
         state.consecutiveVideoErrors = 0;
+        if (state.audioCtx && state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume().catch(() => {});
+        }
+        applyVideoAudioLevel();
       });
 
       dom.stageVideo.addEventListener('ended', () => {
@@ -3121,9 +3193,14 @@
 
       /* ================= SESSION LIFECYCLE ================= */
       function startSession() {
+        stopSetupSyncPreview();
         // Synchronous iOS audio unlock inside user click gesture
         unlockIosAudioSync();
         const ctx = ensureAudioContext();
+        if (state.videoFiles.length > 0) {
+          ensureVideoAudioGraph();
+          applyVideoAudioLevel();
+        }
 
         state.bpmLiveDelta = 0;
         const plan = buildCoursePlan();
@@ -3696,6 +3773,12 @@
         dom.hudVideoMuteBtn.textContent = state.videoAudioOn ? '🔊' : '🔇';
         dom.hudVideoMuteBtn.classList.toggle('muted', !state.videoAudioOn);
 
+        const vidPct = Math.round(state.videoVolume * 100);
+        dom.videoVolRange.value = String(vidPct);
+        dom.videoVolVal.textContent = `${vidPct}%`;
+        dom.liveVideoVolRange.value = String(vidPct);
+        dom.liveVideoVolVal.textContent = `${vidPct}%`;
+
         const ovPct = Math.round(state.overlayVolume * 100);
         dom.liveOverlayVolRange.value = String(ovPct);
         dom.liveOverlayVolVal.textContent = `${ovPct}%`;
@@ -3711,16 +3794,34 @@
       function setVideoAudioOn(on) {
         state.videoAudioOn = on;
         dom.videoAudioToggle.checked = on;
-        dom.stageVideo.muted = !on;
+        applyVideoAudioLevel();
         syncLiveControlsFromState();
       }
 
-      function setOverlayVolume(pct) {
-        state.overlayVolume = clamp(pct / 100, 0, 1.5);
-        dom.overlayVolRange.value = String(pct);
-        dom.overlayVolVal.textContent = `${pct}%`;
-        dom.liveOverlayVolRange.value = String(pct);
-        dom.liveOverlayVolVal.textContent = `${pct}%`;
+      function setVideoVolume(pct, persist = true) {
+        const clamped = clamp(pct, 0, 150);
+        state.videoVolume = clamped / 100;
+        if (clamped > 0 && !state.videoAudioOn) {
+          state.videoAudioOn = true;
+          dom.videoAudioToggle.checked = true;
+        }
+        dom.videoVolRange.value = String(clamped);
+        dom.videoVolVal.textContent = `${clamped}%`;
+        dom.liveVideoVolRange.value = String(clamped);
+        dom.liveVideoVolVal.textContent = `${clamped}%`;
+        if (state.isRunning && !state.demoMode) ensureVideoAudioGraph();
+        applyVideoAudioLevel();
+        syncLiveControlsFromState();
+        if (persist) saveLastSelection();
+      }
+
+      function setOverlayVolume(pct, persist = true) {
+        const clamped = clamp(pct, 0, 150);
+        state.overlayVolume = clamped / 100;
+        dom.overlayVolRange.value = String(clamped);
+        dom.overlayVolVal.textContent = `${clamped}%`;
+        dom.liveOverlayVolRange.value = String(clamped);
+        dom.liveOverlayVolVal.textContent = `${clamped}%`;
         if (state.overlayGain && state.audioCtx) {
           state.overlayGain.gain.setTargetAtTime(state.overlayVolume, state.audioCtx.currentTime, 0.02);
         }
@@ -3728,26 +3829,190 @@
           dom.overlayMediaEl.muted = state.overlayVolume <= 0.001;
           dom.overlayMediaEl.volume = clamp(state.overlayVolume, 0, 1);
         }
+        if (persist) saveLastSelection();
       }
 
-      function setBeatVolume(pct) {
-        state.beatVolume = clamp(pct / 100, 0, 1);
-        dom.beatVolRange.value = String(pct);
-        dom.beatVolVal.textContent = `${pct}%`;
-        dom.liveBeatVolRange.value = String(pct);
-        dom.liveBeatVolVal.textContent = `${pct}%`;
+      function setBeatVolume(pct, persist = true) {
+        const clamped = clamp(pct, 0, 100);
+        state.beatVolume = clamped / 100;
+        dom.beatVolRange.value = String(clamped);
+        dom.beatVolVal.textContent = `${clamped}%`;
+        dom.liveBeatVolRange.value = String(clamped);
+        dom.liveBeatVolVal.textContent = `${clamped}%`;
         if (state.beatMasterGain && state.audioCtx) {
           state.beatMasterGain.gain.setTargetAtTime(state.beatVolume, state.audioCtx.currentTime, 0.02);
         }
+        if (persist) saveLastSelection();
       }
 
-      function setOffsetMs(ms) {
-        state.offsetMs = clamp(ms, -300, 300);
+      function setOffsetMs(ms, persist = true) {
+        state.offsetMs = clamp(Math.round(ms), -1000, 1000);
         const label = `${state.offsetMs > 0 ? '+' : ''}${state.offsetMs} ms`;
         dom.offsetRange.value = String(state.offsetMs);
         dom.offsetVal.textContent = label;
         dom.liveOffsetRange.value = String(state.offsetMs);
         dom.liveOffsetVal.textContent = label;
+        if (setupPreview.active) {
+          setupPreview.scheduledKeys.clear();
+        }
+        if (persist) saveLastSelection();
+      }
+
+      /* ================= SETUP SCREEN LIVE BEAT-SYNC PREVIEW ================= */
+      const setupPreview = {
+        active: false,
+        startAudioTime: 0,
+        timer: null,
+        rafId: null,
+        scheduledKeys: new Set(),
+        lastHitElapsed: -10,
+        lastHitColor: '#ef4444'
+      };
+
+      function getSetupPreviewParams() {
+        const bpm = getEffectivePeakBpm();
+        const step = 60 / Math.max(30, bpm);
+        const synced = !!(state.overlayMode === 'webaudio' && state.syncAudioBpm && state.detectedConfidence >= 1.35);
+        const phaseBase = synced ? state.detectedPhaseOffset : 0;
+        return { bpm, step, phaseBase, synced };
+      }
+
+      function setupPreviewSchedulerTick() {
+        if (!setupPreview.active || !state.audioCtx) return;
+        const ctx = state.audioCtx;
+        const elapsed = ctx.currentTime - setupPreview.startAudioTime;
+        const { bpm, step, phaseBase } = getSetupPreviewParams();
+        const shift = state.offsetMs / 1000;
+        const horizon = elapsed + LOOKAHEAD_SEC;
+
+        const minK = Math.floor((elapsed - 0.02 - phaseBase - shift) / step);
+        const maxK = Math.ceil((horizon - phaseBase - shift) / step);
+        for (let k = Math.max(0, minK); k <= maxK; k++) {
+          const beatElapsed = phaseBase + k * step + shift;
+          if (beatElapsed < elapsed - 0.02 || beatElapsed > horizon) continue;
+          const key = `${k}_${state.offsetMs}_${bpm}`;
+          if (setupPreview.scheduledKeys.has(key)) continue;
+          setupPreview.scheduledKeys.add(key);
+          const isAccent = ((k % 4) + 4) % 4 === 0;
+          scheduleBeatSound({ isAccent, kind: 'normal', bpm }, setupPreview.startAudioTime + beatElapsed);
+        }
+      }
+
+      function renderSetupSyncCanvas() {
+        if (!setupPreview.active || !state.audioCtx) return;
+        const elapsed = state.audioCtx.currentTime - setupPreview.startAudioTime;
+        const { bpm, step, phaseBase } = getSetupPreviewParams();
+        const shift = state.offsetMs / 1000;
+
+        const canvas = dom.setupSyncCanvas;
+        const { w, h, dpr } = resizeCanvasToDisplaySize(canvas);
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        ctx.fillStyle = '#0f1116';
+        ctx.fillRect(0, 0, w, h);
+
+        const midY = h * 0.5;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        ctx.fillRect(0, midY - 14, w, 28);
+
+        const targetX = w * 0.16;
+        const windowSec = 2.2;
+        const pxPerSec = (w - targetX + 16) / windowSec;
+
+        // Detect hit flash
+        const kHit = Math.floor((elapsed - phaseBase - shift) / step);
+        if (kHit >= 0) {
+          const hitT = phaseBase + kHit * step + shift;
+          if (hitT > setupPreview.lastHitElapsed && elapsed - hitT >= 0 && elapsed - hitT < 0.09) {
+            setupPreview.lastHitElapsed = hitT;
+            setupPreview.lastHitColor = (((kHit % 4) + 4) % 4 === 0) ? '#ef4444' : '#f59e0b';
+          }
+        }
+        const hitAge = elapsed - setupPreview.lastHitElapsed;
+        const hitPulse = hitAge >= 0 && hitAge < 0.2 ? (1 - hitAge / 0.2) : 0;
+
+        if (hitPulse > 0) {
+          ctx.beginPath();
+          ctx.arc(targetX, midY, 14 + (1 - hitPulse) * 10, 0, Math.PI * 2);
+          ctx.strokeStyle = setupPreview.lastHitColor;
+          ctx.globalAlpha = hitPulse * 0.8;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // Target circle
+        ctx.beginPath();
+        ctx.arc(targetX, midY, 14, 0, Math.PI * 2);
+        ctx.strokeStyle = hitPulse > 0.25 ? '#fff' : 'rgba(255,255,255,0.5)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Draw scrolling notes
+        const minK = Math.max(0, Math.floor((elapsed - 0.1 - phaseBase - shift) / step));
+        const maxK = Math.ceil((elapsed + windowSec + 0.1 - phaseBase - shift) / step);
+        for (let k = maxK; k >= minK; k--) {
+          const dt = (phaseBase + k * step + shift) - elapsed;
+          if (dt < -0.1 || dt > windowSec + 0.1) continue;
+          const x = targetX + dt * pxPerSec;
+          const isAccent = ((k % 4) + 4) % 4 === 0;
+          const r = isAccent ? 11 : 8.5;
+          ctx.save();
+          ctx.globalAlpha = dt < 0 ? clamp(1 + dt / 0.1, 0, 1) : 1;
+          ctx.beginPath();
+          ctx.arc(x, midY, r + 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(x, midY, r, 0, Math.PI * 2);
+          ctx.fillStyle = isAccent ? '#ef4444' : '#f59e0b';
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        const sign = state.offsetMs > 0 ? '+' : '';
+        const srcText = state.overlayMode !== 'none' ? '音源＋ビート確認中' : 'ビート確認中（音声未選択）';
+        dom.setupSyncStatus.textContent = `${srcText}：${bpm} BPM / ${sign}${state.offsetMs} ms（スライダーでリアルタイム調整）`;
+
+        setupPreview.rafId = requestAnimationFrame(renderSetupSyncCanvas);
+      }
+
+      function startSetupSyncPreview() {
+        if (state.isRunning) return;
+        stopSetupSyncPreview();
+        unlockIosAudioSync();
+        const ctx = ensureAudioContext();
+
+        setupPreview.active = true;
+        setupPreview.startAudioTime = ctx.currentTime;
+        setupPreview.scheduledKeys.clear();
+        setupPreview.lastHitElapsed = -10;
+
+        dom.testSyncBtn.textContent = '■ 確認を停止';
+        dom.testSyncBtn.classList.add('active');
+        dom.setupSyncCanvas.style.display = 'block';
+        dom.setupSyncStatus.style.display = 'block';
+
+        startOverlayAudio(0);
+        setupPreview.timer = setInterval(setupPreviewSchedulerTick, SCHEDULER_INTERVAL_MS);
+        setupPreviewSchedulerTick();
+        setupPreview.rafId = requestAnimationFrame(renderSetupSyncCanvas);
+      }
+
+      function stopSetupSyncPreview() {
+        if (!setupPreview.active) return;
+        setupPreview.active = false;
+        clearInterval(setupPreview.timer);
+        cancelAnimationFrame(setupPreview.rafId);
+        setupPreview.scheduledKeys.clear();
+        if (!state.isRunning) stopOverlayAudio();
+        dom.testSyncBtn.textContent = '▶ タイミング確認';
+        dom.testSyncBtn.classList.remove('active');
+        dom.setupSyncCanvas.style.display = 'none';
+        dom.setupSyncStatus.style.display = 'none';
       }
 
       function bindSegmentedGroup(groupEl, onSelect) {
@@ -3856,9 +4121,17 @@
         if (state.overlayMode === 'element') dom.overlayMediaEl.loop = state.audioLoop;
       });
 
+      dom.videoVolRange.addEventListener('input', (e) => setVideoVolume(Number(e.target.value)));
       dom.overlayVolRange.addEventListener('input', (e) => setOverlayVolume(Number(e.target.value)));
       dom.beatVolRange.addEventListener('input', (e) => setBeatVolume(Number(e.target.value)));
       dom.offsetRange.addEventListener('input', (e) => setOffsetMs(Number(e.target.value)));
+      dom.offsetMinusBtn.addEventListener('click', () => setOffsetMs(state.offsetMs - 50));
+      dom.offsetResetBtn.addEventListener('click', () => setOffsetMs(0));
+      dom.offsetPlusBtn.addEventListener('click', () => setOffsetMs(state.offsetMs + 50));
+      dom.testSyncBtn.addEventListener('click', () => {
+        if (setupPreview.active) stopSetupSyncPreview();
+        else startSetupSyncPreview();
+      });
 
       dom.maxBpmRange.addEventListener('input', (e) => {
         state.maxBpm = Number(e.target.value);
@@ -3979,6 +4252,7 @@
       });
 
       dom.liveVideoAudioToggle.addEventListener('change', (e) => setVideoAudioOn(e.target.checked));
+      dom.liveVideoVolRange.addEventListener('input', (e) => setVideoVolume(Number(e.target.value)));
       dom.liveOverlayVolRange.addEventListener('input', (e) => setOverlayVolume(Number(e.target.value)));
       dom.liveBeatVolRange.addEventListener('input', (e) => setBeatVolume(Number(e.target.value)));
       dom.liveOffsetRange.addEventListener('input', (e) => setOffsetMs(Number(e.target.value)));
@@ -4033,6 +4307,7 @@
 
       // Guaranteed memory cleanup on page unload
       window.addEventListener('pagehide', () => {
+        stopSetupSyncPreview();
         revokeActiveVideoUrl();
         revokeOverlayObjectUrl();
         revokeCustomBeatObjectUrl();
@@ -4049,6 +4324,12 @@
 
         const last = loadLastSelection();
         if (!last) return;
+
+        // Restore last volumes & offset
+        if (typeof last.videoVolume === 'number') setVideoVolume(last.videoVolume, false);
+        if (typeof last.overlayVolume === 'number') setOverlayVolume(last.overlayVolume, false);
+        if (typeof last.beatVolume === 'number') setBeatVolume(last.beatVolume, false);
+        if (typeof last.offsetMs === 'number') setOffsetMs(last.offsetMs, false);
 
         // Restore last beat sound mode
         if (last.beatSoundMode && ['taiko', 'heartbeat', 'soft', 'custom'].includes(last.beatSoundMode)) {
