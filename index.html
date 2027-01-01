@@ -1142,14 +1142,14 @@
       <div class="control-row">
         <div class="control-label">
           <strong>動画の切替タイミング</strong>
-          <small>リズム連動はフェーズの速さに応じて自動調整</small>
+          <small>10秒目安：長い動画は10秒で切替・短い動画は最後まで再生</small>
         </div>
       </div>
       <div class="seg-group" id="switchModeGroup" role="radiogroup" aria-label="動画切替タイミング">
-        <button type="button" class="seg-btn active" data-val="beat">リズム連動</button>
-        <button type="button" class="seg-btn" data-val="3">3秒</button>
+        <button type="button" class="seg-btn active" data-val="10">10秒目安</button>
         <button type="button" class="seg-btn" data-val="5">5秒</button>
-        <button type="button" class="seg-btn" data-val="8">8秒</button>
+        <button type="button" class="seg-btn" data-val="beat">リズム連動</button>
+        <button type="button" class="seg-btn" data-val="full">末尾まで</button>
       </div>
     </section>
 
@@ -1224,6 +1224,30 @@
           <span class="slider-val tabular" id="beatVolVal">45%</span>
         </div>
         <input type="range" id="beatVolRange" min="0" max="100" step="5" value="45">
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <strong>ビート音の音色</strong>
+          <small>手元の短い効果音ファイル（MP3/WAV/M4A等）を割り当てることも可能</small>
+        </div>
+        <button type="button" class="btn-ghost" id="previewBeatBtn" style="min-height:34px;padding:0 10px;">試聴</button>
+      </div>
+      <div class="seg-group" id="beatSoundGroup" role="radiogroup" aria-label="ビート音の音色">
+        <button type="button" class="seg-btn active" data-val="taiko">太鼓風</button>
+        <button type="button" class="seg-btn" data-val="heartbeat">鼓動</button>
+        <button type="button" class="seg-btn" data-val="soft">ソフト</button>
+        <button type="button" class="seg-btn" data-val="custom">カスタム音</button>
+      </div>
+
+      <div id="customBeatRow" style="display:none;margin-top:10px;">
+        <div class="picker-row">
+          <label class="file-trigger" for="customBeatInput" style="min-height:42px;font-size:13px;">
+            <span id="customBeatNameLabel">端末からカスタム効果音を選択</span>
+            <input id="customBeatInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac">
+          </label>
+          <button type="button" class="btn-ghost" id="customBeatClearBtn" style="min-height:42px;">解除</button>
+        </div>
       </div>
 
       <div class="slider-block">
@@ -1480,7 +1504,10 @@
 
         // Settings
         shuffle: true,
-        switchMode: 'beat',      // 'beat' | '3' | '5' | '8'
+        switchMode: '10',        // '10' | '5' | 'beat' | 'full'
+        beatSoundMode: 'taiko',  // 'taiko' | 'heartbeat' | 'soft' | 'custom'
+        customBeatBuffer: null,
+        customBeatName: '',
         videoAudioOn: true,
         syncAudioBpm: true,
         audioLoop: true,
@@ -1564,6 +1591,12 @@
         overlayVolVal: $('overlayVolVal'),
         beatVolRange: $('beatVolRange'),
         beatVolVal: $('beatVolVal'),
+        beatSoundGroup: $('beatSoundGroup'),
+        previewBeatBtn: $('previewBeatBtn'),
+        customBeatRow: $('customBeatRow'),
+        customBeatInput: $('customBeatInput'),
+        customBeatClearBtn: $('customBeatClearBtn'),
+        customBeatNameLabel: $('customBeatNameLabel'),
         offsetRange: $('offsetRange'),
         offsetVal: $('offsetVal'),
 
@@ -2010,13 +2043,11 @@
         const ctx = state.audioCtx;
         const t = Math.max(ctx.currentTime + 0.002, audioTime);
 
-        const osc = ctx.createOscillator();
-        const env = ctx.createGain();
-        osc.connect(env);
-        env.connect(state.beatMasterGain);
-
         if (beat.kind === 'stop_tick') {
-          // Subtle dry rim tick during 10s stop hold
+          const osc = ctx.createOscillator();
+          const env = ctx.createGain();
+          osc.connect(env);
+          env.connect(state.beatMasterGain);
           osc.type = 'triangle';
           osc.frequency.setValueAtTime(beat.isAccent ? 520 : 880, t);
           env.gain.setValueAtTime(0.0001, t);
@@ -2027,8 +2058,74 @@
           return;
         }
 
+        // Custom local hitsound file (decoded AudioBuffer)
+        if (state.beatSoundMode === 'custom' && state.customBeatBuffer) {
+          const src = ctx.createBufferSource();
+          const gain = ctx.createGain();
+          src.buffer = state.customBeatBuffer;
+          src.playbackRate.value = beat.isAccent ? 1.0 : 1.04;
+          const maxLen = Math.min(state.customBeatBuffer.duration, 0.55);
+          const peakGain = beat.isAccent ? 1.05 : 0.82;
+          gain.gain.setValueAtTime(peakGain, t);
+          if (state.customBeatBuffer.duration > 0.55) {
+            gain.gain.setValueAtTime(peakGain, t + 0.42);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + maxLen);
+          }
+          src.connect(gain);
+          gain.connect(state.beatMasterGain);
+          src.start(t, 0, maxLen);
+          return;
+        }
+
+        // Heartbeat preset (warm deep low pulse)
+        if (state.beatSoundMode === 'heartbeat') {
+          const triggerThump = (startTime, f0, f1, amp, dur) => {
+            const osc = ctx.createOscillator();
+            const env = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f0, startTime);
+            osc.frequency.exponentialRampToValueAtTime(f1, startTime + dur);
+            env.gain.setValueAtTime(0.0001, startTime);
+            env.gain.exponentialRampToValueAtTime(amp, startTime + 0.012);
+            env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur + 0.03);
+            osc.connect(env);
+            env.connect(state.beatMasterGain);
+            osc.start(startTime);
+            osc.stop(startTime + dur + 0.04);
+          };
+          if (beat.isAccent || beat.kind === 'hold_push' || beat.kind === 'finale') {
+            triggerThump(t, 105, 44, 0.92, 0.13);
+            triggerThump(t + 0.12, 82, 38, 0.48, 0.11);
+          } else {
+            triggerThump(t, 86, 40, 0.62, 0.11);
+          }
+          return;
+        }
+
+        // Soft preset (gentle mellow tap)
+        if (state.beatSoundMode === 'soft') {
+          const osc = ctx.createOscillator();
+          const env = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(beat.isAccent ? 310 : 460, t);
+          osc.frequency.exponentialRampToValueAtTime(beat.isAccent ? 150 : 250, t + 0.06);
+          env.gain.setValueAtTime(0.0001, t);
+          env.gain.exponentialRampToValueAtTime(beat.isAccent ? 0.55 : 0.32, t + 0.006);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+          osc.connect(env);
+          env.connect(state.beatMasterGain);
+          osc.start(t);
+          osc.stop(t + 0.085);
+          return;
+        }
+
+        // Default Taiko-like Don (accent) / Ka (sub-beat)
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.connect(env);
+        env.connect(state.beatMasterGain);
+
         if (beat.kind === 'hold_push' || beat.kind === 'finale') {
-          // Punchy energetic taiko hit
           osc.type = beat.isAccent ? 'sine' : 'triangle';
           const startFreq = beat.isAccent ? 190 : 340;
           const endFreq = beat.isAccent ? 68 : 135;
@@ -2042,7 +2139,6 @@
           return;
         }
 
-        // Standard Taiko-like Don (accent) / Ka (sub-beat)
         if (beat.isAccent) {
           osc.type = 'sine';
           osc.frequency.setValueAtTime(165, t);
@@ -2177,6 +2273,9 @@
       }
 
       function advanceClip() {
+        state.lastClipSwitchTime = getCurrentCourseElapsed();
+        state.lastClipSwitchBeatCount = 0;
+
         if (state.demoMode) {
           state.demoPhaseHue = (state.demoPhaseHue + 47) % 360;
           return;
@@ -2286,9 +2385,8 @@
           dom.phaseBannerTitle.textContent = phase.title;
           dom.phaseBanner.classList.toggle('hold-mode', phase.isHold || phase.kind === 'finale');
           playPhaseChime(phase.isHold);
-          if (index > 0 && !phase.isHold) {
+          if (index > 0 && !phase.isHold && state.switchMode === 'beat') {
             advanceClip();
-            state.lastClipSwitchTime = elapsed;
           }
         }
 
@@ -2333,18 +2431,32 @@
               ? 2
               : (phase.kind === 'cruise' ? 3 : 4);
             if (state.lastClipSwitchBeatCount >= beatsPerSwitch) {
-              state.lastClipSwitchBeatCount = 0;
               advanceClip();
-              state.lastClipSwitchTime = elapsed;
             }
           }
         }
 
-        // Fixed-second clip switching
-        if (state.switchMode !== 'beat' && !phase.isHold) {
-          const intervalSec = parseFloat(state.switchMode) || 4;
-          if (elapsed - state.lastClipSwitchTime >= intervalSec) {
-            state.lastClipSwitchTime = elapsed;
+        // Duration-cap clip switching (10s default / 5s):
+        // Shorter clips play completely until `ended`; longer clips switch cleanly at limitSec.
+        if (state.switchMode === '10' || state.switchMode === '5') {
+          const limitSec = parseFloat(state.switchMode) || 10;
+          if (state.demoMode) {
+            if (elapsed - state.lastClipSwitchTime >= limitSec) {
+              advanceClip();
+            }
+          } else if (state.videoFiles.length > 1) {
+            const video = dom.stageVideo;
+            const hasDur = Number.isFinite(video.duration) && video.duration > 0;
+            if (hasDur && video.duration > limitSec + 0.25) {
+              if (video.currentTime >= limitSec) {
+                advanceClip();
+              }
+            } else if (!hasDur && elapsed - state.lastClipSwitchTime >= limitSec) {
+              advanceClip();
+            }
+          }
+        } else if (state.switchMode === 'full' && state.demoMode) {
+          if (elapsed - state.lastClipSwitchTime >= 10) {
             advanceClip();
           }
         }
@@ -2969,6 +3081,44 @@
       });
 
       bindSegmentedGroup(dom.switchModeGroup, (val) => { state.switchMode = val; });
+      bindSegmentedGroup(dom.beatSoundGroup, (val) => {
+        state.beatSoundMode = val;
+        dom.customBeatRow.style.display = val === 'custom' ? 'block' : 'none';
+      });
+
+      dom.previewBeatBtn.addEventListener('click', () => {
+        unlockIosAudioSync();
+        const ctx = ensureAudioContext();
+        const t = ctx.currentTime + 0.02;
+        scheduleBeatSound({ isAccent: true, kind: 'normal' }, t);
+        scheduleBeatSound({ isAccent: false, kind: 'normal' }, t + 0.45);
+      });
+
+      dom.customBeatInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        dom.customBeatNameLabel.textContent = '読み込み中...';
+        try {
+          const ctx = ensureAudioContext();
+          const buf = await file.arrayBuffer();
+          state.customBeatBuffer = await decodeAudioCompat(ctx, buf);
+          state.customBeatName = file.name;
+          dom.customBeatNameLabel.textContent = `設定済: ${file.name}`;
+          showToast('カスタム効果音を設定しました');
+        } catch (_) {
+          state.customBeatBuffer = null;
+          state.customBeatName = '';
+          dom.customBeatNameLabel.textContent = '端末からカスタム効果音を選択';
+          showToast('効果音を読み込めませんでした');
+        }
+      });
+
+      dom.customBeatClearBtn.addEventListener('click', () => {
+        state.customBeatBuffer = null;
+        state.customBeatName = '';
+        dom.customBeatNameLabel.textContent = '端末からカスタム効果音を選択';
+      });
       bindSegmentedGroup(dom.durationGroup, (val) => {
         state.durationSetting = val;
         if (val === 'audio' && !state.overlayBuffer) {
