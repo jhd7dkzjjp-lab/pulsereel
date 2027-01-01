@@ -306,6 +306,118 @@
       color: #fff;
     }
 
+    /* Saved local history boxes */
+    .saved-box {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 11px;
+      border-radius: var(--radius-sm);
+      background: rgba(11, 12, 14, 0.65);
+      border: 1px solid var(--border);
+    }
+
+    .saved-box.visible {
+      display: block;
+    }
+
+    .saved-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .saved-action-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface-raised);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .saved-action-btn:active {
+      background: var(--surface-hover);
+    }
+
+    .saved-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .saved-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 6px 3px 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .saved-pill.selected {
+      background: var(--accent-soft);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fff;
+    }
+
+    .saved-pill-btn {
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 2px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 210px;
+    }
+
+    .saved-pill-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .saved-pill-size {
+      font-size: 10.5px;
+      opacity: 0.7;
+      flex-shrink: 0;
+    }
+
+    .storage-footer {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .storage-footer.visible {
+      display: flex;
+    }
+
     .audio-status-box {
       margin-top: 10px;
       padding: 10px 12px;
@@ -1128,6 +1240,14 @@
 
       <div class="file-chips" id="videoChipList" aria-live="polite"></div>
 
+      <div class="saved-box" id="savedVideosBox">
+        <div class="saved-header">
+          <span>保存済みの動画（タップで再選択）</span>
+          <button type="button" class="saved-action-btn" id="selectAllSavedVideosBtn">すべて選択</button>
+        </div>
+        <div class="saved-pills" id="savedVideosList"></div>
+      </div>
+
       <div class="control-row">
         <div class="control-label">
           <strong>ランダム順で切替</strong>
@@ -1175,6 +1295,13 @@
           <span class="tabular" id="audioDurationText">0:00</span>
         </div>
         <div class="audio-status-detail" id="audioBpmDetail">BPMを解析中...</div>
+      </div>
+
+      <div class="saved-box" id="savedAudioBox">
+        <div class="saved-header">
+          <span>保存済みの音声（タップで再選択）</span>
+        </div>
+        <div class="saved-pills" id="savedAudioList"></div>
       </div>
 
       <div class="control-row">
@@ -1248,6 +1375,13 @@
           </label>
           <button type="button" class="btn-ghost" id="customBeatClearBtn" style="min-height:42px;">解除</button>
         </div>
+      </div>
+
+      <div class="saved-box" id="savedBeatBox">
+        <div class="saved-header">
+          <span>保存済みのカスタム音（タップで再選択）</span>
+        </div>
+        <div class="saved-pills" id="savedBeatList"></div>
       </div>
 
       <div class="slider-block">
@@ -1350,6 +1484,11 @@
         </div>
       </details>
     </section>
+
+    <div class="storage-footer" id="storageFooter">
+      <span id="storageSummaryText" class="tabular">端末内履歴：0件</span>
+      <button type="button" class="saved-action-btn" id="clearAllHistoryBtn">履歴を全削除</button>
+    </div>
   </main>
 
   <!-- Sticky Bottom Start Dock -->
@@ -1483,18 +1622,29 @@
 
       /* ================= CONSTANTS & STATE ================= */
       const STORAGE_KEY_LABELS = 'pulsereel_custom_labels_v1';
+      const STORAGE_KEY_LAST_SEL = 'pulsereel_last_selection_v1';
+      const IDB_NAME = 'PulseReelMediaDB';
+      const IDB_VERSION = 1;
       const SCROLL_WINDOW_SEC = 2.6; // Notes visible ahead of hit target
       const TARGET_X_RATIO = 0.18;   // Taiko hit circle position from left
       const LOOKAHEAD_SEC = 0.14;    // Web Audio lookahead scheduling window
       const SCHEDULER_INTERVAL_MS = 25;
 
       const state = {
-        videoFiles: [],          // File[] only (never store all blob URLs at once)
+        videoFiles: [],          // [{ id, name, size, file: File|null }] - lazy IDB or live File
         currentObjectUrl: null,  // Single active blob URL for OOM prevention
+        prefetchedClip: null,    // { id, blob } single-clip lookahead cache for iOS sync start
         playOrder: [],
         playCursor: 0,
         demoMode: false,
 
+        savedMedia: {            // Metadata only (never holds Blobs in RAM)
+          video: [],
+          audio: [],
+          beat: []
+        },
+
+        overlayId: null,
         overlayFile: null,
         overlayBuffer: null,     // Decoded AudioBuffer
         detectedBpm: null,       // Folded <= maxBpm
@@ -1506,6 +1656,7 @@
         shuffle: true,
         switchMode: '10',        // '10' | '5' | 'beat' | 'full'
         beatSoundMode: 'taiko',  // 'taiko' | 'heartbeat' | 'soft' | 'custom'
+        customBeatId: null,
         customBeatBuffer: null,
         customBeatName: '',
         videoAudioOn: true,
@@ -1556,7 +1707,8 @@
         rafId: null,
         hudHidden: false,
         demoPhaseHue: 12,
-        consecutiveVideoErrors: 0
+        consecutiveVideoErrors: 0,
+        clipLoadSeq: 0
       };
 
       /* ================= DOM REFS ================= */
@@ -1574,6 +1726,9 @@
         clearVideosBtn: $('clearVideosBtn'),
         videoCountLabel: $('videoCountLabel'),
         videoChipList: $('videoChipList'),
+        savedVideosBox: $('savedVideosBox'),
+        savedVideosList: $('savedVideosList'),
+        selectAllSavedVideosBtn: $('selectAllSavedVideosBtn'),
         shuffleToggle: $('shuffleToggle'),
         switchModeGroup: $('switchModeGroup'),
 
@@ -1584,6 +1739,8 @@
         audioFileName: $('audioFileName'),
         audioDurationText: $('audioDurationText'),
         audioBpmDetail: $('audioBpmDetail'),
+        savedAudioBox: $('savedAudioBox'),
+        savedAudioList: $('savedAudioList'),
         videoAudioToggle: $('videoAudioToggle'),
         syncAudioBpmToggle: $('syncAudioBpmToggle'),
         audioLoopToggle: $('audioLoopToggle'),
@@ -1597,8 +1754,14 @@
         customBeatInput: $('customBeatInput'),
         customBeatClearBtn: $('customBeatClearBtn'),
         customBeatNameLabel: $('customBeatNameLabel'),
+        savedBeatBox: $('savedBeatBox'),
+        savedBeatList: $('savedBeatList'),
         offsetRange: $('offsetRange'),
         offsetVal: $('offsetVal'),
+
+        storageFooter: $('storageFooter'),
+        storageSummaryText: $('storageSummaryText'),
+        clearAllHistoryBtn: $('clearAllHistoryBtn'),
 
         courseTotalLabel: $('courseTotalLabel'),
         durationGroup: $('durationGroup'),
@@ -2210,6 +2373,174 @@
         }
       }
 
+      /* ================= LOCAL INDEXEDDB MEDIA LIBRARY (META + BLOBS SPLIT) ================= */
+      let mediaDbPromise = null;
+
+      function openMediaDb() {
+        if (!('indexedDB' in window)) return Promise.resolve(null);
+        if (mediaDbPromise) return mediaDbPromise;
+        mediaDbPromise = new Promise((resolve) => {
+          try {
+            const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+            req.onupgradeneeded = (ev) => {
+              const db = ev.target.result;
+              if (!db.objectStoreNames.contains('meta')) {
+                const store = db.createObjectStore('meta', { keyPath: 'id' });
+                store.createIndex('by_category', 'category', { unique: false });
+              }
+              if (!db.objectStoreNames.contains('blobs')) {
+                db.createObjectStore('blobs', { keyPath: 'id' });
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+        return mediaDbPromise;
+      }
+
+      async function listAllMediaMeta() {
+        const db = await openMediaDb();
+        if (!db) return [];
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction('meta', 'readonly');
+            const req = tx.objectStore('meta').getAll();
+            req.onsuccess = () => {
+              const rows = req.result || [];
+              rows.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+              resolve(rows);
+            };
+            req.onerror = () => resolve([]);
+          } catch (_) {
+            resolve([]);
+          }
+        });
+      }
+
+      async function getMediaBlobFromDb(id) {
+        const db = await openMediaDb();
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction('blobs', 'readonly');
+            const req = tx.objectStore('blobs').get(id);
+            req.onsuccess = () => resolve(req.result ? req.result.blob : null);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      async function saveMediaFileToDb(category, file) {
+        const db = await openMediaDb();
+        if (!db) return { meta: null, quotaExceeded: false };
+
+        // Deduplicate by category + name + size
+        const existing = (state.savedMedia[category] || []).find(
+          (m) => m.name === file.name && m.size === file.size
+        );
+        if (existing) {
+          existing.addedAt = Date.now();
+          try {
+            await new Promise((resolve) => {
+              const tx = db.transaction('meta', 'readwrite');
+              tx.objectStore('meta').put(existing);
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+            });
+          } catch (_) {}
+          return { meta: existing, quotaExceeded: false };
+        }
+
+        const id = `${category}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const meta = {
+          id,
+          category,
+          name: file.name,
+          type: file.type || '',
+          size: file.size || 0,
+          addedAt: Date.now()
+        };
+
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(['meta', 'blobs'], 'readwrite');
+            tx.objectStore('meta').put(meta);
+            tx.objectStore('blobs').put({ id, blob: file });
+            tx.oncomplete = () => resolve({ meta, quotaExceeded: false });
+            tx.onerror = () => {
+              const errName = tx.error && tx.error.name;
+              resolve({ meta: null, quotaExceeded: errName === 'QuotaExceededError' });
+            };
+          } catch (err) {
+            resolve({ meta: null, quotaExceeded: err && err.name === 'QuotaExceededError' });
+          }
+        });
+      }
+
+      async function deleteMediaFromDb(id) {
+        const db = await openMediaDb();
+        if (!db) return;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(['meta', 'blobs'], 'readwrite');
+            tx.objectStore('meta').delete(id);
+            tx.objectStore('blobs').delete(id);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (_) {
+            resolve();
+          }
+        });
+      }
+
+      async function clearAllMediaDb() {
+        const db = await openMediaDb();
+        if (!db) return;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(['meta', 'blobs'], 'readwrite');
+            tx.objectStore('meta').clear();
+            tx.objectStore('blobs').clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (_) {
+            resolve();
+          }
+        });
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes < 1024) return '1KB';
+        if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+      }
+
+      function saveLastSelection() {
+        try {
+          const payload = {
+            videoIds: state.videoFiles.map((v) => v.id).filter(Boolean),
+            audioId: state.overlayId || null,
+            customBeatId: state.customBeatId || null,
+            beatSoundMode: state.beatSoundMode
+          };
+          localStorage.setItem(STORAGE_KEY_LAST_SEL, JSON.stringify(payload));
+        } catch (_) {}
+      }
+
+      function loadLastSelection() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_LAST_SEL);
+          return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
       /* ================= SINGLE <video> MANAGEMENT (OOM SAFE) ================= */
       function revokeActiveVideoUrl() {
         if (state.currentObjectUrl) {
@@ -2232,13 +2563,25 @@
         state.playCursor = 0;
       }
 
-      function loadVideoClip(fileIdx, autoPlay = true) {
-        if (state.demoMode || state.videoFiles.length === 0) return;
-        const file = state.videoFiles[fileIdx];
-        if (!file) return;
+      async function prefetchVideoEntry(entry) {
+        if (!entry || entry.file || !entry.id) return;
+        if (state.prefetchedClip && state.prefetchedClip.id === entry.id) return;
+        const blob = await getMediaBlobFromDb(entry.id);
+        if (blob) {
+          state.prefetchedClip = { id: entry.id, blob };
+        }
+      }
 
+      function prefetchNextClip() {
+        if (state.demoMode || state.videoFiles.length <= 1) return;
+        const nextCursor = (state.playCursor + 1) % state.playOrder.length;
+        const nextEntry = state.videoFiles[state.playOrder[nextCursor]];
+        prefetchVideoEntry(nextEntry);
+      }
+
+      function applyBlobToStageVideo(blob, autoPlay) {
         const video = dom.stageVideo;
-        const nextUrl = URL.createObjectURL(file);
+        const nextUrl = URL.createObjectURL(blob);
         const prevUrl = state.currentObjectUrl;
 
         video.muted = !state.videoAudioOn;
@@ -2259,7 +2602,6 @@
           const playPromise = video.play();
           if (playPromise && typeof playPromise.catch === 'function') {
             playPromise.catch(() => {
-              // Retry once metadata/data is ready
               const retry = () => {
                 video.removeEventListener('canplay', retry);
                 if (state.isRunning && !state.isPaused) {
@@ -2270,6 +2612,34 @@
             });
           }
         }
+      }
+
+      function loadVideoClip(fileIdx, autoPlay = true) {
+        if (state.demoMode || state.videoFiles.length === 0) return;
+        const entry = state.videoFiles[fileIdx];
+        if (!entry) return;
+
+        const seq = ++state.clipLoadSeq;
+        const syncBlob = entry.file || (state.prefetchedClip && state.prefetchedClip.id === entry.id ? state.prefetchedClip.blob : null);
+
+        if (syncBlob) {
+          applyBlobToStageVideo(syncBlob, autoPlay);
+          prefetchNextClip();
+          return;
+        }
+
+        // Lazy-load single Blob from IndexedDB without keeping all clips in RAM
+        dom.hudClipCounter.textContent = `${state.playCursor + 1} / ${state.videoFiles.length}`;
+        getMediaBlobFromDb(entry.id).then((blob) => {
+          if (seq !== state.clipLoadSeq || !state.isRunning) return;
+          if (!blob) {
+            showToast('保存済み動画が見つかりませんでした');
+            if (state.videoFiles.length > 1) advanceClip();
+            return;
+          }
+          applyBlobToStageVideo(blob, autoPlay && !state.isPaused);
+          prefetchNextClip();
+        });
       }
 
       function advanceClip() {
@@ -2754,6 +3124,13 @@
           dom.stageVideo.style.display = 'block';
           dom.demoCanvas.classList.remove('active');
           buildPlayOrder();
+          // Ensure first clip is synchronously ready inside iOS tap gesture when shuffled
+          if (state.shuffle && state.prefetchedClip) {
+            const prefPos = state.playOrder.findIndex((i) => state.videoFiles[i] && state.videoFiles[i].id === state.prefetchedClip.id);
+            if (prefPos > 0) {
+              [state.playOrder[0], state.playOrder[prefPos]] = [state.playOrder[prefPos], state.playOrder[0]];
+            }
+          }
           loadVideoClip(state.playOrder[0], true);
         }
 
@@ -2879,25 +3256,263 @@
         state.lastTriggeredBeatIdx = Math.max(-1, idx - 1);
       }
 
-      /* ================= UI BINDINGS & FILE HANDLERS ================= */
+      /* ================= UI BINDINGS & SAVED MEDIA LIBRARY ================= */
+      async function refreshSavedMediaMeta() {
+        const all = await listAllMediaMeta();
+        state.savedMedia.video = all.filter((m) => m.category === 'video');
+        state.savedMedia.audio = all.filter((m) => m.category === 'audio');
+        state.savedMedia.beat = all.filter((m) => m.category === 'beat');
+        renderSavedMediaUI();
+      }
+
+      function createSavedPill(meta, isSelected, onToggle, onDelete) {
+        const pill = document.createElement('span');
+        pill.className = 'saved-pill' + (isSelected ? ' selected' : '');
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'saved-pill-btn';
+        btn.innerHTML = `${isSelected ? '<span>✓</span>' : ''}<span class="saved-pill-name">${escapeHtml(meta.name)}</span><span class="saved-pill-size tabular">${formatBytes(meta.size)}</span>`;
+        btn.addEventListener('click', onToggle);
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'chip-remove';
+        del.textContent = '×';
+        del.setAttribute('aria-label', `${meta.name}を履歴から削除`);
+        del.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          onDelete();
+        });
+
+        pill.appendChild(btn);
+        pill.appendChild(del);
+        return pill;
+      }
+
+      function renderSavedMediaUI() {
+        // 1. Saved Videos
+        const savedVids = state.savedMedia.video;
+        dom.savedVideosBox.classList.toggle('visible', savedVids.length > 0);
+        dom.savedVideosList.innerHTML = '';
+        const selectedVidIds = new Set(state.videoFiles.map((v) => v.id).filter(Boolean));
+        savedVids.forEach((meta) => {
+          const isSel = selectedVidIds.has(meta.id);
+          const pill = createSavedPill(
+            meta,
+            isSel,
+            () => toggleSavedVideo(meta),
+            async () => {
+              await deleteMediaFromDb(meta.id);
+              state.videoFiles = state.videoFiles.filter((v) => v.id !== meta.id);
+              if (state.prefetchedClip && state.prefetchedClip.id === meta.id) state.prefetchedClip = null;
+              saveLastSelection();
+              await refreshSavedMediaMeta();
+              renderVideoChips();
+              showToast('動画を履歴から削除しました');
+            }
+          );
+          dom.savedVideosList.appendChild(pill);
+        });
+
+        // 2. Saved Overlay Audio
+        const savedAuds = state.savedMedia.audio;
+        dom.savedAudioBox.classList.toggle('visible', savedAuds.length > 0);
+        dom.savedAudioList.innerHTML = '';
+        savedAuds.forEach((meta) => {
+          const isSel = state.overlayId === meta.id;
+          const pill = createSavedPill(
+            meta,
+            isSel,
+            () => selectSavedAudio(meta),
+            async () => {
+              await deleteMediaFromDb(meta.id);
+              if (state.overlayId === meta.id) clearOverlayAudioState();
+              saveLastSelection();
+              await refreshSavedMediaMeta();
+              showToast('音声を履歴から削除しました');
+            }
+          );
+          dom.savedAudioList.appendChild(pill);
+        });
+
+        // 3. Saved Custom Beat Sounds
+        const savedBeats = state.savedMedia.beat;
+        dom.savedBeatBox.classList.toggle('visible', savedBeats.length > 0);
+        dom.savedBeatList.innerHTML = '';
+        savedBeats.forEach((meta) => {
+          const isSel = state.customBeatId === meta.id;
+          const pill = createSavedPill(
+            meta,
+            isSel,
+            () => selectSavedCustomBeat(meta),
+            async () => {
+              await deleteMediaFromDb(meta.id);
+              if (state.customBeatId === meta.id) clearCustomBeatState();
+              saveLastSelection();
+              await refreshSavedMediaMeta();
+              showToast('カスタム音を履歴から削除しました');
+            }
+          );
+          dom.savedBeatList.appendChild(pill);
+        });
+
+        // 4. Storage Summary Footer
+        const totalCount = savedVids.length + savedAuds.length + savedBeats.length;
+        dom.storageFooter.classList.toggle('visible', totalCount > 0);
+        if (totalCount > 0) {
+          const totalBytes = [...savedVids, ...savedAuds, ...savedBeats].reduce((acc, m) => acc + (m.size || 0), 0);
+          dom.storageSummaryText.textContent = `端末内保存履歴：動画${savedVids.length}・音声${savedAuds.length}・効果音${savedBeats.length}（約${formatBytes(totalBytes)}）`;
+        }
+      }
+
+      function setBeatSoundModeUI(mode) {
+        state.beatSoundMode = mode;
+        dom.beatSoundGroup.querySelectorAll('.seg-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.val === mode);
+        });
+        dom.customBeatRow.style.display = mode === 'custom' ? 'block' : 'none';
+      }
+
+      function toggleSavedVideo(meta) {
+        const idx = state.videoFiles.findIndex((v) => v.id === meta.id);
+        if (idx >= 0) {
+          state.videoFiles.splice(idx, 1);
+        } else {
+          const entry = { id: meta.id, name: meta.name, size: meta.size, file: null };
+          state.videoFiles.push(entry);
+          if (state.videoFiles.length === 1) prefetchVideoEntry(entry);
+        }
+        saveLastSelection();
+        renderVideoChips();
+        renderSavedMediaUI();
+      }
+
+      async function loadOverlayAudioBlob(blob, name, id, silent = false) {
+        state.overlayId = id || null;
+        state.overlayFile = blob;
+        dom.audioBadgeLabel.textContent = '解析中...';
+        dom.audioFileName.textContent = name;
+        dom.audioDurationText.textContent = '--:--';
+        dom.audioBpmDetail.textContent = 'ローカルで音声をデコード＆BPM解析しています...';
+        dom.audioStatusBox.classList.add('visible');
+
+        try {
+          const ctx = ensureAudioContext();
+          const buf = await blob.arrayBuffer();
+          const decoded = await decodeAudioCompat(ctx, buf);
+          state.overlayBuffer = decoded;
+
+          const analysis = analyzeAudioBufferBpm(decoded, state.maxBpm);
+          state.detectedBpm = analysis.bpm;
+          state.detectedRawBpm = analysis.rawBpm;
+          state.detectedConfidence = analysis.confidence;
+          state.detectedPhaseOffset = analysis.phaseOffset;
+
+          dom.audioDurationText.textContent = formatTime(decoded.duration);
+          if (analysis.confidence >= 1.35) {
+            const halfNote = analysis.rawBpm > state.maxBpm ? `（元 ${analysis.rawBpm} BPM を自動調整）` : '';
+            dom.audioBadgeLabel.textContent = `${analysis.bpm} BPM 同期`;
+            dom.audioBpmDetail.textContent = `検出テンポ: ${analysis.bpm} BPM ${halfNote} — 拍位置に自動同期します`;
+          } else {
+            dom.audioBadgeLabel.textContent = '読込完了';
+            dom.audioBpmDetail.textContent = `ビート成分が穏やかな音源（ASMR等）です。設定中の最大 ${state.maxBpm} BPM を使用します`;
+          }
+          saveLastSelection();
+          renderSavedMediaUI();
+          renderCoursePreview();
+          if (!silent) showToast(`音声を選択しました: ${name}`);
+        } catch (_) {
+          clearOverlayAudioState();
+          dom.audioBadgeLabel.textContent = '読込エラー';
+          dom.audioBpmDetail.textContent = 'この音声形式はブラウザでデコードできませんでした（MP3 / M4A / WAV推奨）';
+          dom.audioStatusBox.classList.add('visible');
+          if (!silent) showToast('音声の読み込みに失敗しました');
+        }
+      }
+
+      function clearOverlayAudioState() {
+        state.overlayId = null;
+        state.overlayFile = null;
+        state.overlayBuffer = null;
+        state.detectedBpm = null;
+        state.detectedRawBpm = null;
+        state.detectedConfidence = 0;
+        dom.audioBadgeLabel.textContent = '未選択';
+        dom.audioStatusBox.classList.remove('visible');
+        renderCoursePreview();
+      }
+
+      async function selectSavedAudio(meta, silent = false) {
+        if (!silent && state.overlayId === meta.id) {
+          clearOverlayAudioState();
+          saveLastSelection();
+          renderSavedMediaUI();
+          showToast('追加音声を解除しました');
+          return;
+        }
+        const blob = await getMediaBlobFromDb(meta.id);
+        if (!blob) {
+          if (!silent) showToast('保存済み音声の読み込みに失敗しました');
+          return;
+        }
+        await loadOverlayAudioBlob(blob, meta.name, meta.id, silent);
+      }
+
+      async function loadCustomBeatBlob(blob, name, id, switchModeToCustom = true, silent = false) {
+        dom.customBeatNameLabel.textContent = '読み込み中...';
+        try {
+          const ctx = ensureAudioContext();
+          const buf = await blob.arrayBuffer();
+          state.customBeatBuffer = await decodeAudioCompat(ctx, buf);
+          state.customBeatName = name;
+          state.customBeatId = id || null;
+          dom.customBeatNameLabel.textContent = `設定済: ${name}`;
+          if (switchModeToCustom) setBeatSoundModeUI('custom');
+          saveLastSelection();
+          renderSavedMediaUI();
+          if (!silent) showToast(`カスタム音を設定しました: ${name}`);
+        } catch (_) {
+          clearCustomBeatState();
+          if (!silent) showToast('効果音を読み込めませんでした');
+        }
+      }
+
+      function clearCustomBeatState() {
+        state.customBeatId = null;
+        state.customBeatBuffer = null;
+        state.customBeatName = '';
+        dom.customBeatNameLabel.textContent = '端末からカスタム効果音を選択';
+      }
+
+      async function selectSavedCustomBeat(meta, switchModeToCustom = true, silent = false) {
+        const blob = await getMediaBlobFromDb(meta.id);
+        if (!blob) {
+          if (!silent) showToast('保存済みカスタム音の読み込みに失敗しました');
+          return;
+        }
+        await loadCustomBeatBlob(blob, meta.name, meta.id, switchModeToCustom, silent);
+      }
+
       function renderVideoChips() {
         dom.videoCountLabel.textContent = `${state.videoFiles.length}本選択中`;
         dom.videoChipList.innerHTML = '';
-        state.videoFiles.forEach((file, idx) => {
+        state.videoFiles.forEach((entry, idx) => {
           const chip = document.createElement('span');
           chip.className = 'file-chip';
           const name = document.createElement('span');
           name.className = 'file-chip-name';
-          name.textContent = file.name;
+          name.textContent = entry.name;
           const del = document.createElement('button');
           del.type = 'button';
           del.className = 'chip-remove';
           del.textContent = '×';
-          del.setAttribute('aria-label', `${file.name}を削除`);
+          del.setAttribute('aria-label', `${entry.name}を選択解除`);
           del.addEventListener('click', () => {
             state.videoFiles.splice(idx, 1);
+            saveLastSelection();
             renderVideoChips();
-            updateStartButtonSubtitle();
+            renderSavedMediaUI();
           });
           chip.appendChild(name);
           chip.appendChild(del);
@@ -2986,76 +3601,88 @@
         });
       }
 
-      // Video file picker
-      dom.videoFileInput.addEventListener('change', (e) => {
+      // Video file picker (auto-saves to IndexedDB for re-selection)
+      dom.videoFileInput.addEventListener('change', async (e) => {
         const files = Array.from(e.target.files || []);
-        if (files.length === 0) return;
-        state.videoFiles.push(...files);
         e.target.value = '';
+        if (files.length === 0) return;
+
+        let quotaHit = false;
+        for (const file of files) {
+          const { meta, quotaExceeded } = await saveMediaFileToDb('video', file);
+          if (quotaExceeded) quotaHit = true;
+          const id = meta ? meta.id : null;
+          // Avoid duplicate entry in current active playlist
+          if (id && state.videoFiles.some((v) => v.id === id)) continue;
+          state.videoFiles.push({ id, name: file.name, size: file.size, file });
+        }
+        saveLastSelection();
+        await refreshSavedMediaMeta();
         renderVideoChips();
-        showToast(`${files.length}本の動画を追加しました`);
+        showToast(
+          quotaHit
+            ? `${files.length}本追加（容量上限のため一部は一時読込のみ）`
+            : `${files.length}本の動画を追加・端末内保存しました`
+        );
+      });
+
+      dom.selectAllSavedVideosBtn.addEventListener('click', () => {
+        const existingIds = new Set(state.videoFiles.map((v) => v.id).filter(Boolean));
+        let added = 0;
+        state.savedMedia.video.forEach((meta) => {
+          if (!existingIds.has(meta.id)) {
+            state.videoFiles.push({ id: meta.id, name: meta.name, size: meta.size, file: null });
+            added++;
+          }
+        });
+        if (state.videoFiles.length > 0) prefetchVideoEntry(state.videoFiles[0]);
+        saveLastSelection();
+        renderVideoChips();
+        renderSavedMediaUI();
+        showToast(added > 0 ? `保存済み動画 ${added}本を選択しました` : 'すべて選択済みです');
       });
 
       dom.clearVideosBtn.addEventListener('click', () => {
         state.videoFiles = [];
+        state.prefetchedClip = null;
         revokeActiveVideoUrl();
+        saveLastSelection();
         renderVideoChips();
+        renderSavedMediaUI();
       });
 
-      // Audio file picker + BPM auto-analysis
+      // Audio file picker + BPM auto-analysis + IndexedDB save
       dom.audioFileInput.addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
         e.target.value = '';
         if (!file) return;
 
-        state.overlayFile = file;
-        dom.audioBadgeLabel.textContent = '解析中...';
-        dom.audioFileName.textContent = file.name;
-        dom.audioDurationText.textContent = '--:--';
-        dom.audioBpmDetail.textContent = 'ローカルで音声をデコード＆BPM解析しています...';
-        dom.audioStatusBox.classList.add('visible');
-
-        try {
-          const ctx = ensureAudioContext();
-          const buf = await file.arrayBuffer();
-          const decoded = await decodeAudioCompat(ctx, buf);
-          state.overlayBuffer = decoded;
-
-          const analysis = analyzeAudioBufferBpm(decoded, state.maxBpm);
-          state.detectedBpm = analysis.bpm;
-          state.detectedRawBpm = analysis.rawBpm;
-          state.detectedConfidence = analysis.confidence;
-          state.detectedPhaseOffset = analysis.phaseOffset;
-
-          dom.audioDurationText.textContent = formatTime(decoded.duration);
-          if (analysis.confidence >= 1.35) {
-            const halfNote = analysis.rawBpm > state.maxBpm ? `（元 ${analysis.rawBpm} BPM を自動調整）` : '';
-            dom.audioBadgeLabel.textContent = `${analysis.bpm} BPM 同期`;
-            dom.audioBpmDetail.textContent = `検出テンポ: ${analysis.bpm} BPM ${halfNote} — 拍位置に自動同期します`;
-          } else {
-            dom.audioBadgeLabel.textContent = '読込完了';
-            dom.audioBpmDetail.textContent = `ビート成分が穏やかな音源（ASMR等）です。設定中の最大 ${state.maxBpm} BPM を使用します`;
-          }
-          renderCoursePreview();
-          showToast('追加音声を読み込みました');
-        } catch (err) {
-          state.overlayFile = null;
-          state.overlayBuffer = null;
-          dom.audioBadgeLabel.textContent = '読込エラー';
-          dom.audioBpmDetail.textContent = 'この音声形式はブラウザでデコードできませんでした（MP3 / M4A / WAV推奨）';
-          showToast('音声の読み込みに失敗しました');
+        const { meta, quotaExceeded } = await saveMediaFileToDb('audio', file);
+        await refreshSavedMediaMeta();
+        await loadOverlayAudioBlob(file, file.name, meta ? meta.id : null, false);
+        if (quotaExceeded) {
+          showToast('容量上限のためこの音声は今回のみ有効です');
         }
       });
 
       dom.clearAudioBtn.addEventListener('click', () => {
-        state.overlayFile = null;
-        state.overlayBuffer = null;
-        state.detectedBpm = null;
-        state.detectedRawBpm = null;
-        state.detectedConfidence = 0;
-        dom.audioBadgeLabel.textContent = '未選択';
-        dom.audioStatusBox.classList.remove('visible');
-        renderCoursePreview();
+        clearOverlayAudioState();
+        saveLastSelection();
+        renderSavedMediaUI();
+      });
+
+      // Clear entire saved IndexedDB history
+      dom.clearAllHistoryBtn.addEventListener('click', async () => {
+        if (!window.confirm('端末内に保存した動画・音声・カスタム音の履歴をすべて削除しますか？')) return;
+        await clearAllMediaDb();
+        state.videoFiles = state.videoFiles.filter((v) => !!v.file);
+        state.prefetchedClip = null;
+        if (state.overlayId) clearOverlayAudioState();
+        if (state.customBeatId) clearCustomBeatState();
+        saveLastSelection();
+        await refreshSavedMediaMeta();
+        renderVideoChips();
+        showToast('端末内の保存履歴をすべて削除しました');
       });
 
       // Setup toggles & sliders
@@ -3082,8 +3709,8 @@
 
       bindSegmentedGroup(dom.switchModeGroup, (val) => { state.switchMode = val; });
       bindSegmentedGroup(dom.beatSoundGroup, (val) => {
-        state.beatSoundMode = val;
-        dom.customBeatRow.style.display = val === 'custom' ? 'block' : 'none';
+        setBeatSoundModeUI(val);
+        saveLastSelection();
       });
 
       dom.previewBeatBtn.addEventListener('click', () => {
@@ -3098,26 +3725,18 @@
         const file = e.target.files && e.target.files[0];
         e.target.value = '';
         if (!file) return;
-        dom.customBeatNameLabel.textContent = '読み込み中...';
-        try {
-          const ctx = ensureAudioContext();
-          const buf = await file.arrayBuffer();
-          state.customBeatBuffer = await decodeAudioCompat(ctx, buf);
-          state.customBeatName = file.name;
-          dom.customBeatNameLabel.textContent = `設定済: ${file.name}`;
-          showToast('カスタム効果音を設定しました');
-        } catch (_) {
-          state.customBeatBuffer = null;
-          state.customBeatName = '';
-          dom.customBeatNameLabel.textContent = '端末からカスタム効果音を選択';
-          showToast('効果音を読み込めませんでした');
+        const { meta, quotaExceeded } = await saveMediaFileToDb('beat', file);
+        await refreshSavedMediaMeta();
+        await loadCustomBeatBlob(file, file.name, meta ? meta.id : null, true, false);
+        if (quotaExceeded) {
+          showToast('容量上限のためこの効果音は今回のみ有効です');
         }
       });
 
       dom.customBeatClearBtn.addEventListener('click', () => {
-        state.customBeatBuffer = null;
-        state.customBeatName = '';
-        dom.customBeatNameLabel.textContent = '端末からカスタム効果音を選択';
+        clearCustomBeatState();
+        saveLastSelection();
+        renderSavedMediaUI();
       });
       bindSegmentedGroup(dom.durationGroup, (val) => {
         state.durationSetting = val;
@@ -3261,9 +3880,58 @@
       });
 
       /* ================= INIT ================= */
+      async function initMediaLibrary() {
+        if (navigator.storage && typeof navigator.storage.persist === 'function') {
+          navigator.storage.persist().catch(() => {});
+        }
+        await refreshSavedMediaMeta();
+
+        const last = loadLastSelection();
+        if (!last) return;
+
+        // Restore last beat sound mode
+        if (last.beatSoundMode && ['taiko', 'heartbeat', 'soft', 'custom'].includes(last.beatSoundMode)) {
+          setBeatSoundModeUI(last.beatSoundMode);
+        }
+
+        // Restore last selected saved videos (metadata refs only — zero RAM spike)
+        if (Array.isArray(last.videoIds) && last.videoIds.length > 0) {
+          const byId = new Map(state.savedMedia.video.map((m) => [m.id, m]));
+          const restored = [];
+          last.videoIds.forEach((id) => {
+            const m = byId.get(id);
+            if (m) restored.push({ id: m.id, name: m.name, size: m.size, file: null });
+          });
+          if (restored.length > 0) {
+            state.videoFiles = restored;
+            renderVideoChips();
+            renderSavedMediaUI();
+            // Pre-fetch ONLY the single first clip so iOS Start button plays synchronously
+            prefetchVideoEntry(restored[0]);
+          }
+        }
+
+        // Restore last selected saved overlay audio
+        if (last.audioId) {
+          const audioMeta = state.savedMedia.audio.find((m) => m.id === last.audioId);
+          if (audioMeta) {
+            await selectSavedAudio(audioMeta, true);
+          }
+        }
+
+        // Restore last selected saved custom beat sound
+        if (last.customBeatId) {
+          const beatMeta = state.savedMedia.beat.find((m) => m.id === last.customBeatId);
+          if (beatMeta) {
+            await selectSavedCustomBeat(beatMeta, state.beatSoundMode === 'custom', true);
+          }
+        }
+      }
+
       loadSavedLabels();
       renderVideoChips();
       renderCoursePreview();
+      initMediaLibrary();
     })();
   </script>
 </body>
