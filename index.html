@@ -1,0 +1,3120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>PulseReel — リズム連動・縦型動画プレイヤー</title>
+  <meta name="description" content="iPhone Safari対応の完全ローカル動作・縦型動画オートプレイヤー。太鼓風リズムレーン、BPM同期、動画音声と追加音声ファイルの同時ミックス再生に対応。">
+
+  <!-- iOS PWA / Fullscreen Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PulseReel">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0b0c0e">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111317'/%3E%3Ccircle cx='90' cy='90' r='54' fill='none' stroke='%23ef4444' stroke-width='12'/%3E%3Ccircle cx='90' cy='90' r='26' fill='%23f59e0b'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23111317'/%3E%3Ccircle cx='32' cy='32' r='19' fill='none' stroke='%23ef4444' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23f59e0b'/%3E%3C/svg%3E">
+
+  <style>
+    :root {
+      --bg: #0b0c0e;
+      --surface: #14161a;
+      --surface-raised: #1c1f25;
+      --surface-hover: #242830;
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f4f6;
+      --text-muted: #9aa0aa;
+      --text-subtle: #6b7280;
+      --accent: #ef4444;
+      --accent-hover: #dc2626;
+      --accent-soft: rgba(239, 68, 68, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --emerald: #10b981;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior: none;
+    }
+
+    body.player-active {
+      overflow: hidden;
+      height: 100dvh;
+      width: 100vw;
+      position: fixed;
+      inset: 0;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    /* ================= SETUP SCREEN ================= */
+    #setupScreen {
+      min-height: 100dvh;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: calc(20px + var(--safe-top)) 16px calc(112px + var(--safe-bottom));
+    }
+
+    .app-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .brand-block h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 3.5px solid var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-mark::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+
+    .brand-sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .privacy-tag {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--emerald);
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.24);
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      margin-top: 3px;
+    }
+
+    .notice-bar {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      background: var(--amber-soft);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      margin-bottom: 16px;
+      font-size: 12.5px;
+      color: #fde68a;
+      line-height: 1.45;
+    }
+
+    .notice-icon {
+      flex-shrink: 0;
+      margin-top: 1px;
+      color: var(--amber);
+    }
+
+    .section-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .section-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .picker-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .file-trigger {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface-raised);
+      border: 1px dashed var(--border-strong);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .file-trigger:hover, .file-trigger:active {
+      background: var(--surface-hover);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .file-trigger input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .btn-ghost {
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn-ghost:hover, .btn-ghost:active {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    .btn-ghost.active {
+      background: var(--accent-soft);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .file-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      max-height: 112px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .file-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 8px 4px 10px;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .file-chip-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 170px;
+    }
+
+    .chip-remove {
+      width: 20px;
+      height: 20px;
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .chip-remove:hover {
+      background: rgba(239, 68, 68, 0.25);
+      color: #fff;
+    }
+
+    .audio-status-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      display: none;
+    }
+
+    .audio-status-box.visible {
+      display: block;
+    }
+
+    .audio-status-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .audio-status-detail {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .control-row:first-of-type {
+      margin-top: 10px;
+    }
+
+    .control-row.no-border {
+      border-top: none;
+      padding-top: 2px;
+    }
+
+    .control-label {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .control-label strong {
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .control-label small {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* Segmented control */
+    .seg-group {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 4px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .seg-btn {
+      min-height: 36px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 4px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--surface-hover);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Toggle Switch */
+    .toggle {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      background: #2c313b;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease;
+    }
+
+    .toggle-track::before {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.18s ease;
+    }
+
+    .toggle input:checked + .toggle-track {
+      background: var(--accent);
+    }
+
+    .toggle input:checked + .toggle-track::before {
+      transform: translateX(20px);
+    }
+
+    /* Range slider */
+    .slider-block {
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+
+    .slider-head strong {
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .slider-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #2b303a;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid var(--accent);
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    .bpm-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    /* Course Preview Bar */
+    .course-preview {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .course-timeline-bar {
+      display: flex;
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      gap: 2px;
+      background: var(--bg);
+      margin: 8px 0;
+    }
+
+    .course-seg {
+      height: 100%;
+      min-width: 6px;
+      border-radius: 2px;
+    }
+
+    .course-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Collapsible custom labels */
+    details.custom-labels {
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    details.custom-labels summary {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0;
+    }
+
+    details.custom-labels summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .label-inputs {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .label-field {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .label-field input[type="text"] {
+      height: 36px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    /* Sticky Start Bar */
+    .start-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      background: linear-gradient(to top, rgba(11, 12, 14, 0.98) 70%, rgba(11, 12, 14, 0));
+      padding: 16px 16px calc(14px + var(--safe-bottom));
+    }
+
+    .start-dock-inner {
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    #startBtn {
+      width: 100%;
+      min-height: 54px;
+      border: none;
+      border-radius: 14px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      box-shadow: 0 8px 24px rgba(239, 68, 68, 0.28);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    #startBtn:hover {
+      background: var(--accent-hover);
+    }
+
+    #startBtn:active {
+      transform: scale(0.985);
+    }
+
+    #startBtnSub {
+      font-size: 11.5px;
+      font-weight: 500;
+      opacity: 0.9;
+    }
+
+    /* ================= PLAYER SCREEN ================= */
+    #playerScreen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #000;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #playerScreen.active {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stage-frame {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      max-width: calc(100dvh * 9 / 16);
+      background: #050507;
+      overflow: hidden;
+    }
+
+    @media (max-aspect-ratio: 9/16), (max-width: 540px) {
+      .stage-frame {
+        max-width: 100vw;
+        width: 100vw;
+        height: 100dvh;
+      }
+    }
+
+    #stageVideo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+    }
+
+    #demoCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+
+    #demoCanvas.active {
+      display: block;
+    }
+
+    /* Subtle top/bottom vignette for HUD legibility */
+    .stage-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0) 24%),
+        linear-gradient(to top, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0.25) 26%, rgba(0, 0, 0, 0) 46%);
+    }
+
+    /* Top HUD */
+    #topHud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 12;
+      padding: calc(12px + var(--safe-top)) 14px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #playerScreen.hud-hidden #topHud {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-8px);
+    }
+
+    .hud-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .phase-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(17, 19, 23, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 145px;
+    }
+
+    .hud-timer {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+      white-space: nowrap;
+    }
+
+    .hud-clip {
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.75);
+      white-space: nowrap;
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(17, 19, 23, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #fff;
+      font-size: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.92);
+    }
+
+    .hud-btn.muted {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.5);
+    }
+
+    /* Center / Hold Overlay */
+    #phaseOverlay {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: calc(168px + var(--safe-bottom));
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .hold-countdown-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .hold-countdown-wrap.visible {
+      display: flex;
+    }
+
+    .countdown-ring-box {
+      position: relative;
+      width: 116px;
+      height: 116px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(11, 12, 14, 0.68);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .countdown-ring-svg {
+      position: absolute;
+      inset: 0;
+      transform: rotate(-90deg);
+    }
+
+    .countdown-num {
+      font-size: 50px;
+      font-weight: 800;
+      line-height: 1;
+      color: #fff;
+      letter-spacing: -0.03em;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+    }
+
+    .phase-banner {
+      padding: 8px 18px;
+      border-radius: 12px;
+      background: rgba(11, 12, 14, 0.64);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .phase-banner.hold-mode {
+      background: rgba(153, 27, 27, 0.78);
+      border-color: rgba(252, 165, 165, 0.45);
+    }
+
+    .phase-banner-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #fff;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+    }
+
+    .phase-banner-sub {
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.85);
+      margin-top: 2px;
+    }
+
+    /* Bottom Taiko Rhythm Dock */
+    #taikoDock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 12;
+      padding: 8px 12px calc(10px + var(--safe-bottom));
+      background: rgba(11, 12, 14, 0.82);
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .taiko-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+
+    .taiko-bpm-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bpm-readout {
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .sync-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+    }
+
+    .taiko-nudge {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nudge-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .nudge-btn:active {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .phase-progress-track {
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 7px;
+    }
+
+    #phaseProgressFill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    #taikoCanvas {
+      display: block;
+      width: 100%;
+      height: 86px;
+      border-radius: 10px;
+      background: #101216;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Live Mixer Popover */
+    #mixerSheet {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      top: calc(62px + var(--safe-top));
+      z-index: 20;
+      background: rgba(20, 22, 26, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 14px;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: none;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+    }
+
+    #mixerSheet.open {
+      display: block;
+    }
+
+    .mixer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .mixer-header strong {
+      font-size: 14px;
+    }
+
+    /* Completion & Pause Overlay */
+    #stateModal {
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    #stateModal.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 320px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 22px 18px;
+      text-align: center;
+    }
+
+    .modal-card h2 {
+      margin: 0 0 6px;
+      font-size: 20px;
+    }
+
+    .modal-card p {
+      margin: 0 0 18px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .modal-actions {
+      display: grid;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      min-height: 46px;
+      border: none;
+      border-radius: 11px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      left: 50%;
+      top: calc(18px + var(--safe-top));
+      transform: translateX(-50%) translateY(-20px);
+      z-index: 100;
+      background: rgba(24, 27, 32, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fff;
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: 90vw;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= SETUP SCREEN ================= -->
+  <main id="setupScreen">
+    <header class="app-header">
+      <div class="brand-block">
+        <h1><span class="brand-mark" aria-hidden="true"></span>PulseReel</h1>
+        <p class="brand-sub">縦型動画オート切替 × 音声ミックス × 太鼓風リズムレーン</p>
+      </div>
+      <span class="privacy-tag">完全ローカル処理</span>
+    </header>
+
+    <div class="notice-bar" role="note">
+      <svg class="notice-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <div>
+        <strong>iPhoneをご利用の方へ：</strong>消音モードを解除するかイヤホンを接続してください（消音時はWeb Audioの音声が出ない場合があります）。動画・音声は外部送信されず端末内のみで再生されます。
+      </div>
+    </div>
+
+    <!-- 1. Local Videos -->
+    <section class="section-card" aria-labelledby="secVideosTitle">
+      <div class="section-head">
+        <h2 class="section-title" id="secVideosTitle">1. 動画ファイル（複数選択）</h2>
+        <span class="section-meta tabular" id="videoCountLabel">0本選択中</span>
+      </div>
+
+      <div class="picker-row">
+        <label class="file-trigger" for="videoFileInput">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line></svg>
+          <span>写真・ファイルから動画を追加</span>
+          <input id="videoFileInput" type="file" multiple accept="video/*">
+        </label>
+        <button type="button" class="btn-ghost" id="clearVideosBtn" title="選択をクリア">クリア</button>
+      </div>
+
+      <div class="file-chips" id="videoChipList" aria-live="polite"></div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <strong>ランダム順で切替</strong>
+          <small>OFFにすると選択した順番で再生</small>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="shuffleToggle" checked>
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <strong>動画の切替タイミング</strong>
+          <small>リズム連動はフェーズの速さに応じて自動調整</small>
+        </div>
+      </div>
+      <div class="seg-group" id="switchModeGroup" role="radiogroup" aria-label="動画切替タイミング">
+        <button type="button" class="seg-btn active" data-val="beat">リズム連動</button>
+        <button type="button" class="seg-btn" data-val="3">3秒</button>
+        <button type="button" class="seg-btn" data-val="5">5秒</button>
+        <button type="button" class="seg-btn" data-val="8">8秒</button>
+      </div>
+    </section>
+
+    <!-- 2. Overlay Audio (ASMR / BGM) & Mixing -->
+    <section class="section-card" aria-labelledby="secAudioTitle">
+      <div class="section-head">
+        <h2 class="section-title" id="secAudioTitle">2. 音声ミックス・音源同期（ASMR / BGM）</h2>
+        <span class="section-meta" id="audioBadgeLabel">未選択</span>
+      </div>
+
+      <div class="picker-row">
+        <label class="file-trigger" for="audioFileInput">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+          <span>重ねる音声ファイルを選択（任意）</span>
+          <input id="audioFileInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac">
+        </label>
+        <button type="button" class="btn-ghost" id="clearAudioBtn" title="音声を解除">解除</button>
+      </div>
+
+      <div class="audio-status-box" id="audioStatusBox">
+        <div class="audio-status-top">
+          <span id="audioFileName">—</span>
+          <span class="tabular" id="audioDurationText">0:00</span>
+        </div>
+        <div class="audio-status-detail" id="audioBpmDetail">BPMを解析中...</div>
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <strong>動画の元音声を残す</strong>
+          <small>動画音声と追加音声を同時再生（iOSは端末ボタンで動画音量調整）</small>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="videoAudioToggle" checked>
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <strong>音源のBPMにリズムを合わせる</strong>
+          <small>70 BPM超の曲は自動で半拍（1/2）に丸めて同期</small>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="syncAudioBpmToggle" checked>
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <strong>追加音声をループ再生</strong>
+          <small>コースより短い音声ファイルを途切れず繰り返す</small>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="audioLoopToggle" checked>
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+
+      <div class="slider-block">
+        <div class="slider-head">
+          <strong>追加音声（ASMR等）の音量</strong>
+          <span class="slider-val tabular" id="overlayVolVal">100%</span>
+        </div>
+        <input type="range" id="overlayVolRange" min="0" max="150" step="5" value="100">
+      </div>
+
+      <div class="slider-block">
+        <div class="slider-head">
+          <strong>ガイドビート音の音量</strong>
+          <span class="slider-val tabular" id="beatVolVal">45%</span>
+        </div>
+        <input type="range" id="beatVolRange" min="0" max="100" step="5" value="45">
+      </div>
+
+      <div class="slider-block">
+        <div class="slider-head">
+          <strong>拍タイミング微調整（オフセット）</strong>
+          <span class="slider-val tabular" id="offsetVal">0 ms</span>
+        </div>
+        <input type="range" id="offsetRange" min="-300" max="300" step="10" value="0">
+      </div>
+    </section>
+
+    <!-- 3. Rhythm Course -->
+    <section class="section-card" aria-labelledby="secCourseTitle">
+      <div class="section-head">
+        <h2 class="section-title" id="secCourseTitle">3. リズムコース設定</h2>
+        <span class="section-meta tabular" id="courseTotalLabel">合計 3:00</span>
+      </div>
+
+      <div class="control-row no-border">
+        <div class="control-label">
+          <strong>コース総時間</strong>
+          <small>追加音声の長さに合わせることも可能</small>
+        </div>
+      </div>
+      <div class="seg-group" id="durationGroup" role="radiogroup" aria-label="コース総時間">
+        <button type="button" class="seg-btn" data-val="60">1分</button>
+        <button type="button" class="seg-btn active" data-val="180">3分</button>
+        <button type="button" class="seg-btn" data-val="300">5分</button>
+        <button type="button" class="seg-btn" data-val="audio">音源尺</button>
+      </div>
+
+      <div class="slider-block">
+        <div class="slider-head">
+          <strong>ピークBPM（上限目安）</strong>
+          <span class="slider-val tabular" id="maxBpmVal">70 BPM</span>
+        </div>
+        <input type="range" id="maxBpmRange" min="35" max="90" step="1" value="70">
+        <div class="bpm-tools">
+          <button type="button" class="btn-ghost" id="setupTapBtn">タップでBPM計測</button>
+          <span class="section-meta tabular" id="tapFeedbackText">目安: 最高70 BPM</span>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <strong>10秒ホールド／集中区間の回数</strong>
+          <small>ピーク後に10秒のカウントダウン区間を挿入</small>
+        </div>
+      </div>
+      <div class="seg-group" id="holdCountGroup" role="radiogroup" aria-label="10秒ホールド回数">
+        <button type="button" class="seg-btn" data-val="0">なし</button>
+        <button type="button" class="seg-btn active" data-val="1">1回</button>
+        <button type="button" class="seg-btn" data-val="2">2回</button>
+        <button type="button" class="seg-btn" data-val="3">3回</button>
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <strong>10秒ホールド区間の演出</strong>
+          <small>追い込みカウントか完全停止キープかを選択</small>
+        </div>
+      </div>
+      <div class="seg-group" id="holdStyleGroup" role="radiogroup" aria-label="ホールド区間の演出">
+        <button type="button" class="seg-btn active" data-val="push">10秒集中カウント</button>
+        <button type="button" class="seg-btn" data-val="stop">10秒ストップ停止</button>
+      </div>
+
+      <div class="course-preview">
+        <div class="section-meta">コース構成プレビュー</div>
+        <div class="course-timeline-bar" id="courseTimelineBar"></div>
+        <div class="course-legend" id="courseLegend"></div>
+      </div>
+
+      <details class="custom-labels">
+        <summary>
+          <span>フェーズ表示テキストをカスタマイズ（端末内保存）</span>
+          <span>▾</span>
+        </summary>
+        <div class="label-inputs">
+          <label class="label-field">
+            <span>導入フェーズ</span>
+            <input type="text" id="labelIntro" maxlength="20" value="スロー導入">
+          </label>
+          <label class="label-field">
+            <span>標準フェーズ</span>
+            <input type="text" id="labelCruise" maxlength="20" value="リズムキープ">
+          </label>
+          <label class="label-field">
+            <span>ピークフェーズ</span>
+            <input type="text" id="labelPeak" maxlength="20" value="ピークペース">
+          </label>
+          <label class="label-field">
+            <span>10秒ホールド</span>
+            <input type="text" id="labelHold" maxlength="20" value="10秒ホールド">
+          </label>
+          <label class="label-field">
+            <span>ラスト10秒</span>
+            <input type="text" id="labelFinale" maxlength="20" value="ラストカウント">
+          </label>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <!-- Sticky Bottom Start Dock -->
+  <div class="start-dock" id="startDock">
+    <div class="start-dock-inner">
+      <button type="button" id="startBtn">
+        <span>スタート</span>
+        <span id="startBtnSub">動画未選択：デモ映像＋リズムレーンで試せます</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= PLAYER SCREEN ================= -->
+  <section id="playerScreen" aria-label="リズム動画プレイヤー">
+    <div class="stage-frame" id="stageFrame">
+      <!-- Single reusable video element with mandatory iOS inline attributes -->
+      <video id="stageVideo" playsinline webkit-playsinline preload="auto"></video>
+      <canvas id="demoCanvas" aria-hidden="true"></canvas>
+      <div class="stage-vignette"></div>
+
+      <!-- Top HUD -->
+      <div id="topHud">
+        <div class="hud-info">
+          <span class="phase-pill" id="hudPhasePill">準備中</span>
+          <span class="hud-timer tabular" id="hudRemainTime">03:00</span>
+          <span class="hud-clip tabular" id="hudClipCounter">DEMO</span>
+        </div>
+        <div class="hud-actions">
+          <button type="button" class="hud-btn" id="hudVideoMuteBtn" title="動画の元音声 ON/OFF" aria-label="動画の元音声切替">🔊</button>
+          <button type="button" class="hud-btn" id="hudMixerBtn" title="音量・同期ミキサー" aria-label="ミキサーを開く">🎚</button>
+          <button type="button" class="hud-btn" id="hudSkipBtn" title="次の動画へ切替" aria-label="次の動画">⏭</button>
+          <button type="button" class="hud-btn" id="hudPauseBtn" title="一時停止 / 再開" aria-label="一時停止">⏸</button>
+          <button type="button" class="hud-btn" id="hudExitBtn" title="終了して設定へ戻る" aria-label="終了">✕</button>
+        </div>
+      </div>
+
+      <!-- Live Mixer Popover -->
+      <div id="mixerSheet" role="dialog" aria-label="ライブミキサー">
+        <div class="mixer-header">
+          <strong>ライブ音声・同期ミキサー</strong>
+          <button type="button" class="btn-ghost" id="closeMixerBtn" style="min-height:32px;padding:0 10px;">閉じる</button>
+        </div>
+        <div class="control-row no-border">
+          <div class="control-label">
+            <strong>動画の元音声</strong>
+            <small>ミュート切替</small>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="liveVideoAudioToggle" checked>
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
+            <strong>追加音声（ASMR等）</strong>
+            <span class="slider-val tabular" id="liveOverlayVolVal">100%</span>
+          </div>
+          <input type="range" id="liveOverlayVolRange" min="0" max="150" step="5" value="100">
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
+            <strong>ガイドビート音</strong>
+            <span class="slider-val tabular" id="liveBeatVolVal">45%</span>
+          </div>
+          <input type="range" id="liveBeatVolRange" min="0" max="100" step="5" value="45">
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
+            <strong>拍オフセット微調整</strong>
+            <span class="slider-val tabular" id="liveOffsetVal">0 ms</span>
+          </div>
+          <input type="range" id="liveOffsetRange" min="-300" max="300" step="10" value="0">
+        </div>
+      </div>
+
+      <!-- Center / Hold Phase Overlay -->
+      <div id="phaseOverlay">
+        <div class="hold-countdown-wrap" id="holdCountdownWrap">
+          <div class="countdown-ring-box">
+            <svg class="countdown-ring-svg" width="116" height="116" viewBox="0 0 116 116">
+              <circle cx="58" cy="58" r="50" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="6"></circle>
+              <circle id="countdownRingArc" cx="58" cy="58" r="50" fill="none" stroke="#ef4444" stroke-width="6" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="0"></circle>
+            </svg>
+            <span class="countdown-num tabular" id="countdownNum">10</span>
+          </div>
+        </div>
+        <div class="phase-banner" id="phaseBanner">
+          <div class="phase-banner-title" id="phaseBannerTitle">スロー導入</div>
+          <div class="phase-banner-sub tabular" id="phaseBannerSub">45 BPM・残り 0:30</div>
+        </div>
+      </div>
+
+      <!-- Bottom Taiko Rhythm Lane Dock -->
+      <div id="taikoDock">
+        <div class="taiko-meta-row">
+          <div class="taiko-bpm-group">
+            <span class="bpm-readout tabular" id="liveBpmText">70 BPM</span>
+            <span class="sync-badge" id="liveSyncBadge">AUTO</span>
+          </div>
+          <div class="taiko-nudge">
+            <button type="button" class="nudge-btn" id="bpmDownBtn" aria-label="BPMを下げる">-2</button>
+            <button type="button" class="nudge-btn" id="bpmUpBtn" aria-label="BPMを上げる">+2</button>
+            <button type="button" class="nudge-btn" id="liveTapBtn" aria-label="タップでBPM調整">TAP</button>
+          </div>
+        </div>
+        <div class="phase-progress-track">
+          <div id="phaseProgressFill"></div>
+        </div>
+        <canvas id="taikoCanvas" aria-label="太鼓風リズムレーン"></canvas>
+      </div>
+
+      <!-- Pause / Complete Modal -->
+      <div id="stateModal" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <h2 id="modalTitle">一時停止中</h2>
+          <p id="modalDesc">再開すると現在の位置からリズムと映像が動き出します。</p>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="modalPrimaryBtn">再開する</button>
+            <button type="button" class="btn-ghost" id="modalSecondaryBtn" style="width:100%;">設定画面に戻る</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ================= CONSTANTS & STATE ================= */
+      const STORAGE_KEY_LABELS = 'pulsereel_custom_labels_v1';
+      const SCROLL_WINDOW_SEC = 2.6; // Notes visible ahead of hit target
+      const TARGET_X_RATIO = 0.18;   // Taiko hit circle position from left
+      const LOOKAHEAD_SEC = 0.14;    // Web Audio lookahead scheduling window
+      const SCHEDULER_INTERVAL_MS = 25;
+
+      const state = {
+        videoFiles: [],          // File[] only (never store all blob URLs at once)
+        currentObjectUrl: null,  // Single active blob URL for OOM prevention
+        playOrder: [],
+        playCursor: 0,
+        demoMode: false,
+
+        overlayFile: null,
+        overlayBuffer: null,     // Decoded AudioBuffer
+        detectedBpm: null,       // Folded <= maxBpm
+        detectedRawBpm: null,
+        detectedConfidence: 0,
+        detectedPhaseOffset: 0,  // Seconds to first strong beat in audio
+
+        // Settings
+        shuffle: true,
+        switchMode: 'beat',      // 'beat' | '3' | '5' | '8'
+        videoAudioOn: true,
+        syncAudioBpm: true,
+        audioLoop: true,
+        overlayVolume: 1.0,
+        beatVolume: 0.45,
+        offsetMs: 0,
+        durationSetting: '180',  // '60' | '180' | '300' | 'audio'
+        maxBpm: 70,
+        holdCount: 1,
+        holdStyle: 'push',       // 'push' | 'stop'
+        bpmLiveDelta: 0,
+
+        labels: {
+          intro: 'スロー導入',
+          cruise: 'リズムキープ',
+          peak: 'ピークペース',
+          hold: '10秒ホールド',
+          finale: 'ラストカウント'
+        },
+
+        // Runtime
+        isRunning: false,
+        isPaused: false,
+        isCompleted: false,
+        audioCtx: null,
+        overlaySource: null,
+        overlayGain: null,
+        beatMasterGain: null,
+        wakeLock: null,
+
+        phases: [],              // [{ id, kind, title, bpm, start, end, color, isHold, holdStyle }]
+        beats: [],               // [{ time, isAccent, kind, bpm, phaseIndex }]
+        totalDuration: 180,
+
+        runStartAudioTime: 0,    // AudioContext.currentTime corresponding to courseBaseElapsed
+        courseBaseElapsed: 0,    // Elapsed course seconds at last resume
+        overlayBaseOffset: 0,    // Seconds into overlay audio at last resume
+        nextBeatIdx: 0,
+        lastTriggeredBeatIdx: -1,
+        lastHitFlashTime: -10,
+        lastHitColor: '#ef4444',
+        lastPhaseIndex: -1,
+        lastClipSwitchBeatCount: 0,
+        lastClipSwitchTime: 0,
+        schedulerTimer: null,
+        rafId: null,
+        hudHidden: false,
+        demoPhaseHue: 12,
+        consecutiveVideoErrors: 0
+      };
+
+      /* ================= DOM REFS ================= */
+      const $ = (id) => document.getElementById(id);
+      const dom = {
+        setupScreen: $('setupScreen'),
+        startDock: $('startDock'),
+        playerScreen: $('playerScreen'),
+        stageFrame: $('stageFrame'),
+        stageVideo: $('stageVideo'),
+        demoCanvas: $('demoCanvas'),
+        taikoCanvas: $('taikoCanvas'),
+
+        videoFileInput: $('videoFileInput'),
+        clearVideosBtn: $('clearVideosBtn'),
+        videoCountLabel: $('videoCountLabel'),
+        videoChipList: $('videoChipList'),
+        shuffleToggle: $('shuffleToggle'),
+        switchModeGroup: $('switchModeGroup'),
+
+        audioFileInput: $('audioFileInput'),
+        clearAudioBtn: $('clearAudioBtn'),
+        audioBadgeLabel: $('audioBadgeLabel'),
+        audioStatusBox: $('audioStatusBox'),
+        audioFileName: $('audioFileName'),
+        audioDurationText: $('audioDurationText'),
+        audioBpmDetail: $('audioBpmDetail'),
+        videoAudioToggle: $('videoAudioToggle'),
+        syncAudioBpmToggle: $('syncAudioBpmToggle'),
+        audioLoopToggle: $('audioLoopToggle'),
+        overlayVolRange: $('overlayVolRange'),
+        overlayVolVal: $('overlayVolVal'),
+        beatVolRange: $('beatVolRange'),
+        beatVolVal: $('beatVolVal'),
+        offsetRange: $('offsetRange'),
+        offsetVal: $('offsetVal'),
+
+        courseTotalLabel: $('courseTotalLabel'),
+        durationGroup: $('durationGroup'),
+        maxBpmRange: $('maxBpmRange'),
+        maxBpmVal: $('maxBpmVal'),
+        setupTapBtn: $('setupTapBtn'),
+        tapFeedbackText: $('tapFeedbackText'),
+        holdCountGroup: $('holdCountGroup'),
+        holdStyleGroup: $('holdStyleGroup'),
+        courseTimelineBar: $('courseTimelineBar'),
+        courseLegend: $('courseLegend'),
+
+        labelIntro: $('labelIntro'),
+        labelCruise: $('labelCruise'),
+        labelPeak: $('labelPeak'),
+        labelHold: $('labelHold'),
+        labelFinale: $('labelFinale'),
+
+        startBtn: $('startBtn'),
+        startBtnSub: $('startBtnSub'),
+
+        topHud: $('topHud'),
+        hudPhasePill: $('hudPhasePill'),
+        hudRemainTime: $('hudRemainTime'),
+        hudClipCounter: $('hudClipCounter'),
+        hudVideoMuteBtn: $('hudVideoMuteBtn'),
+        hudMixerBtn: $('hudMixerBtn'),
+        hudSkipBtn: $('hudSkipBtn'),
+        hudPauseBtn: $('hudPauseBtn'),
+        hudExitBtn: $('hudExitBtn'),
+
+        mixerSheet: $('mixerSheet'),
+        closeMixerBtn: $('closeMixerBtn'),
+        liveVideoAudioToggle: $('liveVideoAudioToggle'),
+        liveOverlayVolRange: $('liveOverlayVolRange'),
+        liveOverlayVolVal: $('liveOverlayVolVal'),
+        liveBeatVolRange: $('liveBeatVolRange'),
+        liveBeatVolVal: $('liveBeatVolVal'),
+        liveOffsetRange: $('liveOffsetRange'),
+        liveOffsetVal: $('liveOffsetVal'),
+
+        holdCountdownWrap: $('holdCountdownWrap'),
+        countdownRingArc: $('countdownRingArc'),
+        countdownNum: $('countdownNum'),
+        phaseBanner: $('phaseBanner'),
+        phaseBannerTitle: $('phaseBannerTitle'),
+        phaseBannerSub: $('phaseBannerSub'),
+
+        liveBpmText: $('liveBpmText'),
+        liveSyncBadge: $('liveSyncBadge'),
+        bpmDownBtn: $('bpmDownBtn'),
+        bpmUpBtn: $('bpmUpBtn'),
+        liveTapBtn: $('liveTapBtn'),
+        phaseProgressFill: $('phaseProgressFill'),
+
+        stateModal: $('stateModal'),
+        modalTitle: $('modalTitle'),
+        modalDesc: $('modalDesc'),
+        modalPrimaryBtn: $('modalPrimaryBtn'),
+        modalSecondaryBtn: $('modalSecondaryBtn'),
+        toast: $('toast')
+      };
+
+      /* ================= UTILITIES ================= */
+      let toastTimer = null;
+      function showToast(msg) {
+        dom.toast.textContent = msg;
+        dom.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => dom.toast.classList.remove('show'), 2400);
+      }
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${m}:${String(r).padStart(2, '0')}`;
+      }
+
+      function clamp(v, min, max) {
+        return Math.min(max, Math.max(min, v));
+      }
+
+      function loadSavedLabels() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_LABELS);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          Object.keys(state.labels).forEach((k) => {
+            if (typeof parsed[k] === 'string' && parsed[k].trim()) {
+              state.labels[k] = parsed[k].trim().slice(0, 20);
+            }
+          });
+        } catch (_) {}
+        dom.labelIntro.value = state.labels.intro;
+        dom.labelCruise.value = state.labels.cruise;
+        dom.labelPeak.value = state.labels.peak;
+        dom.labelHold.value = state.labels.hold;
+        dom.labelFinale.value = state.labels.finale;
+      }
+
+      function saveLabels() {
+        state.labels.intro = dom.labelIntro.value.trim() || 'スロー導入';
+        state.labels.cruise = dom.labelCruise.value.trim() || 'リズムキープ';
+        state.labels.peak = dom.labelPeak.value.trim() || 'ピークペース';
+        state.labels.hold = dom.labelHold.value.trim() || '10秒ホールド';
+        state.labels.finale = dom.labelFinale.value.trim() || 'ラストカウント';
+        try {
+          localStorage.setItem(STORAGE_KEY_LABELS, JSON.stringify(state.labels));
+        } catch (_) {}
+        renderCoursePreview();
+      }
+
+      /* ================= WEB AUDIO CORE ================= */
+      function ensureAudioContext() {
+        if (!state.audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          state.audioCtx = new Ctx();
+        }
+        if (state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume().catch(() => {});
+        }
+        if (!state.overlayGain) {
+          state.overlayGain = state.audioCtx.createGain();
+          state.overlayGain.gain.value = state.overlayVolume;
+          state.overlayGain.connect(state.audioCtx.destination);
+        }
+        if (!state.beatMasterGain) {
+          state.beatMasterGain = state.audioCtx.createGain();
+          state.beatMasterGain.gain.value = state.beatVolume;
+          state.beatMasterGain.connect(state.audioCtx.destination);
+        }
+        return state.audioCtx;
+      }
+
+      function unlockIosAudioSync() {
+        const ctx = ensureAudioContext();
+        try {
+          const silentBuf = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = silentBuf;
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch (_) {}
+      }
+
+      function decodeAudioCompat(ctx, arrayBuffer) {
+        return new Promise((resolve, reject) => {
+          const res = ctx.decodeAudioData(arrayBuffer, resolve, reject);
+          if (res && typeof res.then === 'function') {
+            res.then(resolve, reject);
+          }
+        });
+      }
+
+      /* ================= CLIENT-SIDE BPM & PHASE ANALYZER ================= */
+      function foldBpmToCeiling(rawBpm, ceiling) {
+        let bpm = rawBpm;
+        while (bpm > ceiling) bpm /= 2;
+        while (bpm < 35 && bpm * 2 <= ceiling) bpm *= 2;
+        return clamp(Math.round(bpm), 35, ceiling);
+      }
+
+      function analyzeAudioBufferBpm(audioBuffer, ceilingBpm) {
+        const sampleRate = audioBuffer.sampleRate;
+        const totalSamples = audioBuffer.length;
+        const maxAnalyzeSec = 60;
+        const startSec = audioBuffer.duration > 90 ? Math.min(20, audioBuffer.duration * 0.15) : 0;
+        const startSample = Math.floor(startSec * sampleRate);
+        const analyzeSamples = Math.min(totalSamples - startSample, Math.floor(maxAnalyzeSec * sampleRate));
+
+        if (analyzeSamples < sampleRate * 4) {
+          return { bpm: ceilingBpm, rawBpm: ceilingBpm, confidence: 0, phaseOffset: 0 };
+        }
+
+        const ch0 = audioBuffer.getChannelData(0);
+        const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : null;
+
+        const hop = 512;
+        const frameCount = Math.floor(analyzeSamples / hop);
+        const frameRate = sampleRate / hop;
+        const energy = new Float32Array(frameCount);
+
+        for (let f = 0; f < frameCount; f++) {
+          let sumSq = 0;
+          const base = startSample + f * hop;
+          for (let i = 0; i < hop; i += 2) {
+            const s = ch1 ? 0.5 * (ch0[base + i] + ch1[base + i]) : ch0[base + i];
+            sumSq += s * s;
+          }
+          energy[f] = Math.sqrt(sumSq / (hop / 2));
+        }
+
+        // Onset strength envelope (half-wave rectified first difference)
+        const onset = new Float32Array(frameCount);
+        let meanOnset = 0;
+        for (let f = 1; f < frameCount; f++) {
+          const d = energy[f] - energy[f - 1];
+          onset[f] = d > 0 ? d : 0;
+          meanOnset += onset[f];
+        }
+        meanOnset /= Math.max(1, frameCount);
+
+        if (meanOnset < 0.0005) {
+          return { bpm: ceilingBpm, rawBpm: ceilingBpm, confidence: 0, phaseOffset: 0 };
+        }
+
+        for (let f = 0; f < frameCount; f++) {
+          onset[f] = Math.max(0, onset[f] - meanOnset * 0.6);
+        }
+
+        // Autocorrelation for 45..175 BPM
+        const minLag = Math.floor((60 / 175) * frameRate);
+        const maxLag = Math.ceil((60 / 45) * frameRate);
+        let bestLag = minLag;
+        let bestScore = 0;
+        let avgScore = 0;
+        let countLags = 0;
+
+        for (let lag = minLag; lag <= maxLag && lag < frameCount - 10; lag++) {
+          let corr = 0;
+          const limit = frameCount - lag;
+          for (let i = 0; i < limit; i++) {
+            corr += onset[i] * onset[i + lag];
+          }
+          corr /= limit;
+          // Gentle musical tempo prior centered around 95 BPM
+          const candBpm = (60 * frameRate) / lag;
+          const prior = 1 + 0.12 * Math.exp(-Math.pow((candBpm - 95) / 48, 2));
+          const weighted = corr * prior;
+          avgScore += corr;
+          countLags++;
+          if (weighted > bestScore) {
+            bestScore = weighted;
+            bestLag = lag;
+          }
+        }
+
+        avgScore /= Math.max(1, countLags);
+        const confidence = avgScore > 0 ? bestScore / avgScore : 0;
+        const rawBpm = Math.round((60 * frameRate) / bestLag);
+        const foldedBpm = foldBpmToCeiling(rawBpm, ceilingBpm);
+
+        // Estimate beat phase alignment against onset envelope
+        const beatFrames = (60 / foldedBpm) * frameRate;
+        const phaseSteps = Math.max(16, Math.round(beatFrames));
+        let bestPhase = 0;
+        let bestPhaseScore = -1;
+        for (let p = 0; p < phaseSteps; p++) {
+          const offsetF = (p / phaseSteps) * beatFrames;
+          let s = 0;
+          for (let k = 0; ; k++) {
+            const idx = Math.round(offsetF + k * beatFrames);
+            if (idx >= frameCount) break;
+            s += onset[idx];
+          }
+          if (s > bestPhaseScore) {
+            bestPhaseScore = s;
+            bestPhase = offsetF;
+          }
+        }
+        const phaseSec = ((startSec + bestPhase / frameRate) % (60 / foldedBpm));
+
+        return {
+          bpm: foldedBpm,
+          rawBpm,
+          confidence,
+          phaseOffset: Number.isFinite(phaseSec) ? phaseSec : 0
+        };
+      }
+
+      /* ================= COURSE & BEAT GENERATOR ================= */
+      function getEffectivePeakBpm() {
+        const baseCeiling = clamp(state.maxBpm + state.bpmLiveDelta, 35, 95);
+        if (state.overlayBuffer && state.syncAudioBpm && state.detectedBpm && state.detectedConfidence >= 1.35) {
+          return clamp(foldBpmToCeiling(state.detectedRawBpm, state.maxBpm) + state.bpmLiveDelta, 35, 95);
+        }
+        return baseCeiling;
+      }
+
+      function computeTotalDuration() {
+        if (state.durationSetting === 'audio' && state.overlayBuffer) {
+          return clamp(Math.round(state.overlayBuffer.duration), 45, 900);
+        }
+        const n = parseInt(state.durationSetting, 10);
+        return Number.isFinite(n) ? n : 180;
+      }
+
+      function buildCoursePlan() {
+        const total = computeTotalDuration();
+        const peakBpm = getEffectivePeakBpm();
+        const syncedToAudio = !!(state.overlayBuffer && state.syncAudioBpm && state.detectedBpm && state.detectedConfidence >= 1.35);
+
+        // When synced to audio, lock phases to musical subdivisions (half-time -> full-time) so beats stay on the song grid
+        const introBpm = syncedToAudio
+          ? Math.max(30, Math.round(peakBpm / 2))
+          : clamp(Math.round(peakBpm * 0.65), 38, peakBpm);
+        const cruiseBpm = syncedToAudio
+          ? peakBpm
+          : clamp(Math.round(peakBpm * 0.84), 44, peakBpm);
+
+        const finaleDur = 10;
+        const holdDur = 10;
+        const holdCount = state.holdCount;
+        const reserved = finaleDur + holdCount * holdDur;
+        const activePool = Math.max(25, total - reserved);
+
+        const phases = [];
+        let cursor = 0;
+
+        const pushPhase = (kind, title, bpm, dur, color, isHold = false) => {
+          const d = Math.max(5, Math.round(dur));
+          phases.push({
+            kind,
+            title,
+            bpm,
+            start: cursor,
+            end: cursor + d,
+            color,
+            isHold,
+            holdStyle: isHold ? state.holdStyle : null
+          });
+          cursor += d;
+        };
+
+        if (holdCount === 0) {
+          pushPhase('intro', state.labels.intro, introBpm, activePool * 0.28, '#38bdf8');
+          pushPhase('cruise', state.labels.cruise, cruiseBpm, activePool * 0.36, '#f59e0b');
+          pushPhase('peak', state.labels.peak, peakBpm, activePool * 0.36, '#ef4444');
+        } else {
+          // Intro -> (Cruise + Peak + 10s Hold) repeated holdCount times
+          const introDur = Math.max(10, activePool * 0.20);
+          pushPhase('intro', state.labels.intro, introBpm, introDur, '#38bdf8');
+          const remain = activePool - introDur;
+          const perCycle = remain / holdCount;
+          for (let c = 0; c < holdCount; c++) {
+            const cruiseDur = perCycle * 0.45;
+            const peakDur = perCycle * 0.55;
+            pushPhase('cruise', state.labels.cruise, cruiseBpm, cruiseDur, '#f59e0b');
+            pushPhase('peak', state.labels.peak, peakBpm, peakDur, '#ef4444');
+            pushPhase(
+              'hold',
+              state.labels.hold,
+              state.holdStyle === 'stop' ? 0 : peakBpm,
+              holdDur,
+              '#dc2626',
+              true
+            );
+          }
+        }
+
+        // Final 10-second countdown finish
+        pushPhase('finale', state.labels.finale, peakBpm, finaleDur, '#f97316', false);
+
+        // Generate deterministic beat schedule aligned to audio phase offset if synced
+        const beats = [];
+        const basePhaseOffset = syncedToAudio ? state.detectedPhaseOffset : 0;
+
+        phases.forEach((p, phaseIndex) => {
+          if (p.isHold && p.holdStyle === 'stop') {
+            // Stop-hold: 1-second silent/tick countdown cues only
+            for (let sec = 0; sec < Math.floor(p.end - p.start); sec++) {
+              beats.push({
+                time: p.start + sec,
+                isAccent: sec === 0,
+                kind: 'stop_tick',
+                bpm: 0,
+                phaseIndex
+              });
+            }
+            return;
+          }
+
+          const step = 60 / Math.max(30, p.bpm);
+          let t = p.start;
+          if (syncedToAudio && basePhaseOffset >= 0) {
+            const k = Math.ceil((p.start - basePhaseOffset) / step);
+            t = Math.max(p.start, basePhaseOffset + k * step);
+          }
+          let beatNum = 0;
+          while (t < p.end - 0.05) {
+            beats.push({
+              time: t,
+              isAccent: beatNum % 4 === 0,
+              kind: p.isHold ? 'hold_push' : (p.kind === 'finale' ? 'finale' : 'normal'),
+              bpm: p.bpm,
+              phaseIndex
+            });
+            t += step;
+            beatNum++;
+          }
+        });
+
+        return {
+          phases,
+          beats,
+          totalDuration: cursor,
+          peakBpm,
+          syncedToAudio
+        };
+      }
+
+      function renderCoursePreview() {
+        const plan = buildCoursePlan();
+        dom.courseTotalLabel.textContent = `合計 ${formatTime(plan.totalDuration)}`;
+        dom.courseTimelineBar.innerHTML = '';
+        dom.courseLegend.innerHTML = '';
+
+        const seenKinds = new Set();
+        plan.phases.forEach((p) => {
+          const seg = document.createElement('div');
+          seg.className = 'course-seg';
+          seg.style.flexGrow = String(p.end - p.start);
+          seg.style.background = p.color;
+          seg.title = `${p.title} (${p.bpm ? p.bpm + ' BPM' : 'STOP'} / ${p.end - p.start}秒)`;
+          dom.courseTimelineBar.appendChild(seg);
+
+          if (!seenKinds.has(p.kind)) {
+            seenKinds.add(p.kind);
+            const item = document.createElement('span');
+            item.className = 'legend-item tabular';
+            const bpmTxt = p.isHold && p.holdStyle === 'stop' ? '停止10秒' : `${p.bpm} BPM`;
+            item.innerHTML = `<span class="legend-dot" style="background:${p.color}"></span>${escapeHtml(p.title)} (${bpmTxt})`;
+            dom.courseLegend.appendChild(item);
+          }
+        });
+
+        updateStartButtonSubtitle();
+      }
+
+      function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, (c) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+      }
+
+      /* ================= WEB AUDIO SYNTH (ZERO-DRIFT BEATS) ================= */
+      function scheduleBeatSound(beat, audioTime) {
+        if (!state.audioCtx || !state.beatMasterGain) return;
+        if (state.beatVolume <= 0.001) return;
+
+        const ctx = state.audioCtx;
+        const t = Math.max(ctx.currentTime + 0.002, audioTime);
+
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.connect(env);
+        env.connect(state.beatMasterGain);
+
+        if (beat.kind === 'stop_tick') {
+          // Subtle dry rim tick during 10s stop hold
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(beat.isAccent ? 520 : 880, t);
+          env.gain.setValueAtTime(0.0001, t);
+          env.gain.exponentialRampToValueAtTime(beat.isAccent ? 0.45 : 0.22, t + 0.004);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+          osc.start(t);
+          osc.stop(t + 0.075);
+          return;
+        }
+
+        if (beat.kind === 'hold_push' || beat.kind === 'finale') {
+          // Punchy energetic taiko hit
+          osc.type = beat.isAccent ? 'sine' : 'triangle';
+          const startFreq = beat.isAccent ? 190 : 340;
+          const endFreq = beat.isAccent ? 68 : 135;
+          osc.frequency.setValueAtTime(startFreq, t);
+          osc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.085);
+          env.gain.setValueAtTime(0.0001, t);
+          env.gain.exponentialRampToValueAtTime(beat.isAccent ? 0.9 : 0.55, t + 0.004);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+          osc.start(t);
+          osc.stop(t + 0.12);
+          return;
+        }
+
+        // Standard Taiko-like Don (accent) / Ka (sub-beat)
+        if (beat.isAccent) {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(165, t);
+          osc.frequency.exponentialRampToValueAtTime(62, t + 0.095);
+          env.gain.setValueAtTime(0.0001, t);
+          env.gain.exponentialRampToValueAtTime(0.85, t + 0.005);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+          osc.start(t);
+          osc.stop(t + 0.13);
+        } else {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(620, t);
+          osc.frequency.exponentialRampToValueAtTime(280, t + 0.045);
+          env.gain.setValueAtTime(0.0001, t);
+          env.gain.exponentialRampToValueAtTime(0.42, t + 0.003);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+          osc.start(t);
+          osc.stop(t + 0.065);
+        }
+      }
+
+      function playPhaseChime(isHold) {
+        if (!state.audioCtx || !state.beatMasterGain || state.beatVolume <= 0.001) return;
+        const ctx = state.audioCtx;
+        const t = ctx.currentTime + 0.01;
+        const freqs = isHold ? [523.25, 392.0] : [587.33, 880.0];
+        freqs.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, t + idx * 0.08);
+          gain.gain.setValueAtTime(0.0001, t + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.28, t + idx * 0.08 + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.08 + 0.18);
+          osc.connect(gain);
+          gain.connect(state.beatMasterGain);
+          osc.start(t + idx * 0.08);
+          osc.stop(t + idx * 0.08 + 0.2);
+        });
+      }
+
+      /* ================= OVERLAY AUDIO PLAYBACK ================= */
+      function startOverlayAudio(offsetSec) {
+        stopOverlayAudio();
+        if (!state.overlayBuffer || !state.audioCtx || !state.overlayGain) return;
+        const ctx = state.audioCtx;
+        const src = ctx.createBufferSource();
+        src.buffer = state.overlayBuffer;
+        src.loop = state.audioLoop;
+        src.connect(state.overlayGain);
+
+        const dur = state.overlayBuffer.duration;
+        const startPos = state.audioLoop ? (offsetSec % dur) : Math.min(offsetSec, Math.max(0, dur - 0.05));
+        if (!state.audioLoop && offsetSec >= dur) return;
+
+        try {
+          src.start(ctx.currentTime, startPos);
+          state.overlaySource = src;
+        } catch (_) {}
+      }
+
+      function stopOverlayAudio() {
+        if (state.overlaySource) {
+          try {
+            state.overlaySource.stop();
+            state.overlaySource.disconnect();
+          } catch (_) {}
+          state.overlaySource = null;
+        }
+      }
+
+      /* ================= SINGLE <video> MANAGEMENT (OOM SAFE) ================= */
+      function revokeActiveVideoUrl() {
+        if (state.currentObjectUrl) {
+          try {
+            URL.revokeObjectURL(state.currentObjectUrl);
+          } catch (_) {}
+          state.currentObjectUrl = null;
+        }
+      }
+
+      function buildPlayOrder() {
+        const indices = state.videoFiles.map((_, i) => i);
+        if (state.shuffle && indices.length > 1) {
+          for (let i = indices.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [indices[i], indices[j]] = [indices[j], indices[i]];
+          }
+        }
+        state.playOrder = indices;
+        state.playCursor = 0;
+      }
+
+      function loadVideoClip(fileIdx, autoPlay = true) {
+        if (state.demoMode || state.videoFiles.length === 0) return;
+        const file = state.videoFiles[fileIdx];
+        if (!file) return;
+
+        const video = dom.stageVideo;
+        const nextUrl = URL.createObjectURL(file);
+        const prevUrl = state.currentObjectUrl;
+
+        video.muted = !state.videoAudioOn;
+        video.loop = state.videoFiles.length === 1;
+        video.src = nextUrl;
+        state.currentObjectUrl = nextUrl;
+
+        // Immediately release previous ObjectURL to prevent iOS OOM crash
+        if (prevUrl) {
+          try {
+            URL.revokeObjectURL(prevUrl);
+          } catch (_) {}
+        }
+
+        dom.hudClipCounter.textContent = `${state.playCursor + 1} / ${state.videoFiles.length}`;
+
+        if (autoPlay) {
+          const playPromise = video.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+              // Retry once metadata/data is ready
+              const retry = () => {
+                video.removeEventListener('canplay', retry);
+                if (state.isRunning && !state.isPaused) {
+                  video.play().catch(() => {});
+                }
+              };
+              video.addEventListener('canplay', retry, { once: true });
+            });
+          }
+        }
+      }
+
+      function advanceClip() {
+        if (state.demoMode) {
+          state.demoPhaseHue = (state.demoPhaseHue + 47) % 360;
+          return;
+        }
+        if (state.videoFiles.length <= 1) return;
+
+        const prevFileIdx = state.playOrder[state.playCursor];
+        state.playCursor++;
+        if (state.playCursor >= state.playOrder.length) {
+          buildPlayOrder();
+          // Avoid immediate back-to-back repeat when reshuffling
+          if (state.playOrder.length > 1 && state.playOrder[0] === prevFileIdx) {
+            [state.playOrder[0], state.playOrder[1]] = [state.playOrder[1], state.playOrder[0]];
+          }
+        }
+        loadVideoClip(state.playOrder[state.playCursor], true);
+      }
+
+      dom.stageVideo.addEventListener('playing', () => {
+        state.consecutiveVideoErrors = 0;
+      });
+
+      dom.stageVideo.addEventListener('ended', () => {
+        if (state.isRunning && !state.isPaused && state.videoFiles.length > 1) {
+          advanceClip();
+        }
+      });
+
+      dom.stageVideo.addEventListener('error', () => {
+        if (!state.isRunning || state.demoMode) return;
+        state.consecutiveVideoErrors++;
+        if (state.consecutiveVideoErrors < state.videoFiles.length) {
+          showToast('一部動画をスキップしました');
+          advanceClip();
+        } else {
+          showToast('動画を再生できませんでした（デモ表示に切替）');
+          state.demoMode = true;
+          dom.demoCanvas.classList.add('active');
+        }
+      });
+
+      /* ================= WAKE LOCK ================= */
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator)) return;
+        try {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+        } catch (_) {}
+      }
+
+      function releaseWakeLock() {
+        if (state.wakeLock) {
+          state.wakeLock.release().catch(() => {});
+          state.wakeLock = null;
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && state.isRunning && !state.isPaused) {
+          requestWakeLock();
+        }
+      });
+
+      /* ================= PLAYBACK ENGINE ================= */
+      function getCurrentCourseElapsed() {
+        if (!state.isRunning) return 0;
+        if (state.isPaused || !state.audioCtx) return state.courseBaseElapsed;
+        return state.courseBaseElapsed + (state.audioCtx.currentTime - state.runStartAudioTime);
+      }
+
+      function getPhaseAt(elapsed) {
+        for (let i = 0; i < state.phases.length; i++) {
+          if (elapsed < state.phases[i].end) return { phase: state.phases[i], index: i };
+        }
+        const last = state.phases.length - 1;
+        return { phase: state.phases[last], index: last };
+      }
+
+      function schedulerTick() {
+        if (!state.isRunning || state.isPaused || !state.audioCtx) return;
+        const elapsed = getCurrentCourseElapsed();
+        const offsetSec = state.offsetMs / 1000;
+        const horizon = elapsed + LOOKAHEAD_SEC;
+
+        while (state.nextBeatIdx < state.beats.length) {
+          const beat = state.beats[state.nextBeatIdx];
+          const shiftedTime = beat.time + offsetSec;
+          if (shiftedTime > horizon) break;
+
+          if (shiftedTime >= elapsed - 0.05) {
+            const audioTime = state.runStartAudioTime + (shiftedTime - state.courseBaseElapsed);
+            scheduleBeatSound(beat, audioTime);
+          }
+          state.nextBeatIdx++;
+        }
+      }
+
+      function updateLiveHud(elapsed) {
+        const remainTotal = Math.max(0, state.totalDuration - elapsed);
+        dom.hudRemainTime.textContent = formatTime(remainTotal);
+
+        const { phase, index } = getPhaseAt(elapsed);
+        if (!phase) return;
+
+        if (index !== state.lastPhaseIndex) {
+          state.lastPhaseIndex = index;
+          dom.hudPhasePill.textContent = phase.title;
+          dom.phaseBannerTitle.textContent = phase.title;
+          dom.phaseBanner.classList.toggle('hold-mode', phase.isHold || phase.kind === 'finale');
+          playPhaseChime(phase.isHold);
+          if (index > 0 && !phase.isHold) {
+            advanceClip();
+            state.lastClipSwitchTime = elapsed;
+          }
+        }
+
+        const phaseDur = Math.max(1, phase.end - phase.start);
+        const phaseElapsed = clamp(elapsed - phase.start, 0, phaseDur);
+        const phaseRemain = Math.max(0, phase.end - elapsed);
+        dom.phaseProgressFill.style.width = `${(phaseElapsed / phaseDur) * 100}%`;
+        dom.phaseProgressFill.style.background = phase.color;
+
+        const bpmLabel = phase.isHold && phase.holdStyle === 'stop' ? 'HOLD' : `${phase.bpm} BPM`;
+        dom.liveBpmText.textContent = bpmLabel;
+        dom.phaseBannerSub.textContent = `${bpmLabel}・残り ${formatTime(phaseRemain)}`;
+
+        // 10-second Hold / Final Countdown Ring
+        const showRing = phase.isHold || phase.kind === 'finale';
+        dom.holdCountdownWrap.classList.toggle('visible', showRing);
+        if (showRing) {
+          const secsLeft = Math.max(1, Math.ceil(phaseRemain));
+          dom.countdownNum.textContent = String(secsLeft);
+          const circumference = 314.16;
+          const frac = clamp(phaseRemain / phaseDur, 0, 1);
+          dom.countdownRingArc.style.strokeDashoffset = String(circumference * (1 - frac));
+          dom.countdownRingArc.style.stroke = phase.isHold ? '#ef4444' : '#f59e0b';
+        }
+
+        // Trigger visual hit flash & beat-synced clip switch
+        const offsetSec = state.offsetMs / 1000;
+        while (
+          state.lastTriggeredBeatIdx + 1 < state.beats.length &&
+          state.beats[state.lastTriggeredBeatIdx + 1].time + offsetSec <= elapsed
+        ) {
+          state.lastTriggeredBeatIdx++;
+          const hitBeat = state.beats[state.lastTriggeredBeatIdx];
+          state.lastHitFlashTime = elapsed;
+          state.lastHitColor = hitBeat.kind === 'stop_tick'
+            ? '#94a3b8'
+            : (hitBeat.isAccent ? '#ef4444' : '#f59e0b');
+
+          if (state.switchMode === 'beat' && !phase.isHold) {
+            state.lastClipSwitchBeatCount++;
+            const beatsPerSwitch = phase.kind === 'peak' || phase.kind === 'finale'
+              ? 2
+              : (phase.kind === 'cruise' ? 3 : 4);
+            if (state.lastClipSwitchBeatCount >= beatsPerSwitch) {
+              state.lastClipSwitchBeatCount = 0;
+              advanceClip();
+              state.lastClipSwitchTime = elapsed;
+            }
+          }
+        }
+
+        // Fixed-second clip switching
+        if (state.switchMode !== 'beat' && !phase.isHold) {
+          const intervalSec = parseFloat(state.switchMode) || 4;
+          if (elapsed - state.lastClipSwitchTime >= intervalSec) {
+            state.lastClipSwitchTime = elapsed;
+            advanceClip();
+          }
+        }
+      }
+
+      /* ================= TAIKO RHYTHM LANE CANVAS (60FPS) ================= */
+      function resizeCanvasToDisplaySize(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(1, Math.round(rect.width * dpr));
+        const h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        return { w: rect.width, h: rect.height, dpr };
+      }
+
+      function drawTaikoLane(elapsed) {
+        const canvas = dom.taikoCanvas;
+        const { w, h, dpr } = resizeCanvasToDisplaySize(canvas);
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Background lane
+        ctx.fillStyle = '#0f1116';
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle center guide rail
+        const midY = h * 0.5;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+        ctx.fillRect(0, midY - 22, w, 44);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, midY - 22);
+        ctx.lineTo(w, midY - 22);
+        ctx.moveTo(0, midY + 22);
+        ctx.lineTo(w, midY + 22);
+        ctx.stroke();
+
+        const targetX = w * TARGET_X_RATIO;
+        const laneSpanX = w - targetX + 24;
+        const pxPerSec = laneSpanX / SCROLL_WINDOW_SEC;
+        const offsetSec = state.offsetMs / 1000;
+
+        // Draw Hold / Stop Zone Bars approaching from right
+        for (let i = 0; i < state.phases.length; i++) {
+          const p = state.phases[i];
+          if (!p.isHold && p.kind !== 'finale') continue;
+          const x1 = targetX + (p.start + offsetSec - elapsed) * pxPerSec;
+          const x2 = targetX + (p.end + offsetSec - elapsed) * pxPerSec;
+          if (x2 < -30 || x1 > w + 30) continue;
+
+          const drawX1 = Math.max(targetX - 18, x1);
+          const drawX2 = Math.min(w + 20, x2);
+          if (drawX2 > drawX1) {
+            const isStop = p.isHold && p.holdStyle === 'stop';
+            ctx.fillStyle = isStop
+              ? 'rgba(148, 163, 184, 0.22)'
+              : (p.isHold ? 'rgba(239, 68, 68, 0.28)' : 'rgba(249, 115, 22, 0.22)');
+            ctx.fillRect(drawX1, midY - 20, drawX2 - drawX1, 40);
+
+            ctx.strokeStyle = isStop ? 'rgba(203, 213, 225, 0.6)' : 'rgba(252, 165, 165, 0.65)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(drawX1, midY - 20, drawX2 - drawX1, 40);
+
+            // Zone label inside bar
+            if (drawX2 - drawX1 > 54) {
+              ctx.fillStyle = '#fff';
+              ctx.font = '700 11px -apple-system, BlinkMacSystemFont, sans-serif';
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(isStop ? 'HOLD / 停止' : p.title, drawX1 + 8, midY);
+            }
+          }
+        }
+
+        // Measure lines (scrolling vertical bars on accent beats)
+        for (let i = 0; i < state.beats.length; i++) {
+          const b = state.beats[i];
+          const dt = (b.time + offsetSec) - elapsed;
+          if (dt < -0.25) continue;
+          if (dt > SCROLL_WINDOW_SEC + 0.15) break;
+          if (!b.isAccent) continue;
+
+          const x = targetX + dt * pxPerSec;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x, 8);
+          ctx.lineTo(x, h - 8);
+          ctx.stroke();
+        }
+
+        // Target Hit Circle (Judgment Zone)
+        const hitAge = elapsed - state.lastHitFlashTime;
+        const hitPulse = hitAge >= 0 && hitAge < 0.22 ? (1 - hitAge / 0.22) : 0;
+
+        if (hitPulse > 0) {
+          ctx.beginPath();
+          ctx.arc(targetX, midY, 22 + (1 - hitPulse) * 16, 0, Math.PI * 2);
+          ctx.strokeStyle = state.lastHitColor;
+          ctx.globalAlpha = hitPulse * 0.75;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // Outer target ring
+        ctx.beginPath();
+        ctx.arc(targetX, midY, 22, 0, Math.PI * 2);
+        ctx.fillStyle = hitPulse > 0.2 ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.05)';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = hitPulse > 0.25 ? '#ffffff' : 'rgba(255, 255, 255, 0.55)';
+        ctx.stroke();
+
+        // Inner target circle
+        ctx.beginPath();
+        ctx.arc(targetX, midY, 14, 0, Math.PI * 2);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.stroke();
+
+        // Draw scrolling Taiko Notes (back-to-front so upcoming earliest note stays crisp on top)
+        const visibleNotes = [];
+        for (let i = 0; i < state.beats.length; i++) {
+          const b = state.beats[i];
+          const dt = (b.time + offsetSec) - elapsed;
+          if (dt < -0.12) continue;
+          if (dt > SCROLL_WINDOW_SEC + 0.15) break;
+          visibleNotes.push({ b, dt });
+        }
+
+        for (let idx = visibleNotes.length - 1; idx >= 0; idx--) {
+          const { b, dt } = visibleNotes[idx];
+          const x = targetX + dt * pxPerSec;
+          const alpha = dt < 0 ? clamp(1 + dt / 0.12, 0, 1) : 1;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+
+          if (b.kind === 'stop_tick') {
+            // Small diamond marker for stop-hold countdown seconds
+            ctx.translate(x, midY);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(-5, -5, 10, 10);
+            ctx.restore();
+            continue;
+          }
+
+          const radius = b.isAccent ? 18 : 14;
+          const fill = b.isAccent ? '#ef4444' : '#f59e0b';
+          const inner = b.isAccent ? '#fca5a5' : '#fde68a';
+
+          // White outer Taiko rim
+          ctx.beginPath();
+          ctx.arc(x, midY, radius + 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+
+          // Colored face
+          ctx.beginPath();
+          ctx.arc(x, midY, radius, 0, Math.PI * 2);
+          ctx.fillStyle = fill;
+          ctx.fill();
+
+          // Top subtle sheen
+          ctx.beginPath();
+          ctx.arc(x, midY - radius * 0.25, radius * 0.42, 0, Math.PI * 2);
+          ctx.fillStyle = inner;
+          ctx.globalAlpha = alpha * 0.35;
+          ctx.fill();
+
+          // Accent inner ring
+          if (b.isAccent) {
+            ctx.globalAlpha = alpha * 0.9;
+            ctx.beginPath();
+            ctx.arc(x, midY, radius * 0.35, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      /* ================= DEMO VISUALIZER CANVAS (WHEN NO VIDEOS LOADED) ================= */
+      function drawDemoBackdrop(elapsed) {
+        if (!state.demoMode) return;
+        const canvas = dom.demoCanvas;
+        const { w, h, dpr } = resizeCanvasToDisplaySize(canvas);
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const hitAge = elapsed - state.lastHitFlashTime;
+        const pulse = hitAge >= 0 && hitAge < 0.35 ? (1 - hitAge / 0.35) : 0;
+
+        // Warm dark studio gradient background responding smoothly to beat
+        const grad = ctx.createRadialGradient(
+          w * 0.5,
+          h * 0.42,
+          20,
+          w * 0.5,
+          h * 0.42,
+          Math.max(w, h) * 0.72
+        );
+        const hue = state.demoPhaseHue;
+        grad.addColorStop(0, `hsla(${hue}, 62%, ${18 + pulse * 10}%, 1)`);
+        grad.addColorStop(0.55, `hsla(${hue}, 38%, 9%, 1)`);
+        grad.addColorStop(1, '#07080a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Minimal concentric pulse ring in center
+        const baseR = Math.min(w, h) * 0.18;
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.40, baseR + pulse * 26, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.12 + pulse * 0.35})`;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.40, baseR * 0.62 + pulse * 10, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.12 + pulse * 0.22})`;
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+        ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DEMO MODE（ローカル動画を選ぶとここに9:16映像を表示）', w * 0.5, h * 0.40 + baseR + 46);
+
+        ctx.restore();
+      }
+
+      /* ================= MAIN RAF LOOP ================= */
+      function renderLoop() {
+        if (!state.isRunning) return;
+        const elapsed = getCurrentCourseElapsed();
+
+        if (elapsed >= state.totalDuration) {
+          completeSession();
+          return;
+        }
+
+        updateLiveHud(elapsed);
+        drawTaikoLane(elapsed);
+        if (state.demoMode) drawDemoBackdrop(elapsed);
+
+        state.rafId = requestAnimationFrame(renderLoop);
+      }
+
+      /* ================= SESSION LIFECYCLE ================= */
+      function startSession() {
+        // Synchronous iOS audio unlock inside user click gesture
+        unlockIosAudioSync();
+        const ctx = ensureAudioContext();
+
+        state.bpmLiveDelta = 0;
+        const plan = buildCoursePlan();
+        state.phases = plan.phases;
+        state.beats = plan.beats;
+        state.totalDuration = plan.totalDuration;
+
+        state.demoMode = state.videoFiles.length === 0;
+        state.consecutiveVideoErrors = 0;
+        state.isRunning = true;
+        state.isPaused = false;
+        state.isCompleted = false;
+        state.hudHidden = false;
+        dom.playerScreen.classList.remove('hud-hidden');
+        dom.stateModal.classList.remove('open');
+        dom.mixerSheet.classList.remove('open');
+
+        // Enter fullscreen player UI
+        document.body.classList.add('player-active');
+        dom.setupScreen.style.display = 'none';
+        dom.startDock.style.display = 'none';
+        dom.playerScreen.classList.add('active');
+
+        dom.liveSyncBadge.textContent = plan.syncedToAudio ? '音源SYNC' : 'MANUAL';
+        syncLiveControlsFromState();
+
+        // Start video synchronously inside tap gesture for iOS autoplay compliance
+        if (state.demoMode) {
+          dom.stageVideo.style.display = 'none';
+          dom.demoCanvas.classList.add('active');
+          dom.hudClipCounter.textContent = 'DEMO';
+        } else {
+          dom.stageVideo.style.display = 'block';
+          dom.demoCanvas.classList.remove('active');
+          buildPlayOrder();
+          loadVideoClip(state.playOrder[0], true);
+        }
+
+        // Start audio & course clock
+        state.courseBaseElapsed = 0;
+        state.overlayBaseOffset = 0;
+        state.runStartAudioTime = ctx.currentTime;
+        state.nextBeatIdx = 0;
+        state.lastTriggeredBeatIdx = -1;
+        state.lastPhaseIndex = -1;
+        state.lastClipSwitchBeatCount = 0;
+        state.lastClipSwitchTime = 0;
+        state.lastHitFlashTime = -10;
+
+        startOverlayAudio(0);
+        requestWakeLock();
+
+        clearInterval(state.schedulerTimer);
+        state.schedulerTimer = setInterval(schedulerTick, SCHEDULER_INTERVAL_MS);
+        schedulerTick();
+
+        cancelAnimationFrame(state.rafId);
+        state.rafId = requestAnimationFrame(renderLoop);
+      }
+
+      function pauseSession() {
+        if (!state.isRunning || state.isPaused) return;
+        const elapsed = getCurrentCourseElapsed();
+        state.courseBaseElapsed = elapsed;
+        state.overlayBaseOffset = elapsed;
+        state.isPaused = true;
+
+        clearInterval(state.schedulerTimer);
+        cancelAnimationFrame(state.rafId);
+        stopOverlayAudio();
+        if (!state.demoMode) dom.stageVideo.pause();
+
+        dom.hudPauseBtn.textContent = '▶';
+        dom.modalTitle.textContent = '一時停止中';
+        dom.modalDesc.textContent = `残り ${formatTime(state.totalDuration - elapsed)} — 再開すると続きから再生します。`;
+        dom.modalPrimaryBtn.textContent = '再開する';
+        dom.stateModal.classList.add('open');
+      }
+
+      function resumeSession() {
+        if (!state.isRunning || !state.isPaused) return;
+        unlockIosAudioSync();
+        const ctx = ensureAudioContext();
+
+        state.isPaused = false;
+        state.runStartAudioTime = ctx.currentTime;
+
+        // Re-align nextBeatIdx to current elapsed
+        const offsetSec = state.offsetMs / 1000;
+        state.nextBeatIdx = state.beats.findIndex((b) => b.time + offsetSec >= state.courseBaseElapsed - 0.02);
+        if (state.nextBeatIdx === -1) state.nextBeatIdx = state.beats.length;
+
+        startOverlayAudio(state.overlayBaseOffset);
+        if (!state.demoMode) dom.stageVideo.play().catch(() => {});
+
+        dom.hudPauseBtn.textContent = '⏸';
+        dom.stateModal.classList.remove('open');
+
+        clearInterval(state.schedulerTimer);
+        state.schedulerTimer = setInterval(schedulerTick, SCHEDULER_INTERVAL_MS);
+        schedulerTick();
+        state.rafId = requestAnimationFrame(renderLoop);
+      }
+
+      function completeSession() {
+        state.isPaused = true;
+        state.isCompleted = true;
+        clearInterval(state.schedulerTimer);
+        cancelAnimationFrame(state.rafId);
+        stopOverlayAudio();
+        if (!state.demoMode) dom.stageVideo.pause();
+        releaseWakeLock();
+
+        dom.hudRemainTime.textContent = '0:00';
+        dom.phaseProgressFill.style.width = '100%';
+        dom.modalTitle.textContent = 'コース完了';
+        dom.modalDesc.textContent = 'お疲れさまでした。もう一度同じ設定で再生するか、設定画面へ戻れます。';
+        dom.modalPrimaryBtn.textContent = 'もう一度再生';
+        dom.stateModal.classList.add('open');
+      }
+
+      function exitSession() {
+        state.isRunning = false;
+        state.isPaused = false;
+        state.isCompleted = false;
+        clearInterval(state.schedulerTimer);
+        cancelAnimationFrame(state.rafId);
+        stopOverlayAudio();
+        releaseWakeLock();
+
+        // Clean video element & immediately release ObjectURL
+        dom.stageVideo.pause();
+        dom.stageVideo.removeAttribute('src');
+        dom.stageVideo.load();
+        revokeActiveVideoUrl();
+
+        dom.stateModal.classList.remove('open');
+        dom.mixerSheet.classList.remove('open');
+        dom.playerScreen.classList.remove('active');
+        dom.setupScreen.style.display = 'block';
+        dom.startDock.style.display = 'block';
+        document.body.classList.remove('player-active');
+        dom.hudPauseBtn.textContent = '⏸';
+      }
+
+      function rebuildUpcomingBeatsLive() {
+        if (!state.isRunning) return;
+        const elapsed = getCurrentCourseElapsed();
+        const plan = buildCoursePlan();
+        state.phases = plan.phases;
+        state.beats = plan.beats;
+        state.totalDuration = plan.totalDuration;
+
+        const offsetSec = state.offsetMs / 1000;
+        let idx = state.beats.findIndex((b) => b.time + offsetSec >= elapsed);
+        if (idx === -1) idx = state.beats.length;
+        state.nextBeatIdx = idx;
+        state.lastTriggeredBeatIdx = Math.max(-1, idx - 1);
+      }
+
+      /* ================= UI BINDINGS & FILE HANDLERS ================= */
+      function renderVideoChips() {
+        dom.videoCountLabel.textContent = `${state.videoFiles.length}本選択中`;
+        dom.videoChipList.innerHTML = '';
+        state.videoFiles.forEach((file, idx) => {
+          const chip = document.createElement('span');
+          chip.className = 'file-chip';
+          const name = document.createElement('span');
+          name.className = 'file-chip-name';
+          name.textContent = file.name;
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'chip-remove';
+          del.textContent = '×';
+          del.setAttribute('aria-label', `${file.name}を削除`);
+          del.addEventListener('click', () => {
+            state.videoFiles.splice(idx, 1);
+            renderVideoChips();
+            updateStartButtonSubtitle();
+          });
+          chip.appendChild(name);
+          chip.appendChild(del);
+          dom.videoChipList.appendChild(chip);
+        });
+        updateStartButtonSubtitle();
+      }
+
+      function updateStartButtonSubtitle() {
+        const vCount = state.videoFiles.length;
+        const hasAudio = !!state.overlayBuffer;
+        const bpm = getEffectivePeakBpm();
+        if (vCount === 0) {
+          dom.startBtnSub.textContent = hasAudio
+            ? `デモ映像＋追加音声（最大 ${bpm} BPM）`
+            : `デモ映像＋リズムレーン（最大 ${bpm} BPM）`;
+        } else {
+          dom.startBtnSub.textContent = hasAudio
+            ? `動画 ${vCount}本＋追加音声（最大 ${bpm} BPM）`
+            : `動画 ${vCount}本（最大 ${bpm} BPM）で開始`;
+        }
+      }
+
+      function syncLiveControlsFromState() {
+        dom.liveVideoAudioToggle.checked = state.videoAudioOn;
+        dom.hudVideoMuteBtn.textContent = state.videoAudioOn ? '🔊' : '🔇';
+        dom.hudVideoMuteBtn.classList.toggle('muted', !state.videoAudioOn);
+
+        const ovPct = Math.round(state.overlayVolume * 100);
+        dom.liveOverlayVolRange.value = String(ovPct);
+        dom.liveOverlayVolVal.textContent = `${ovPct}%`;
+
+        const btPct = Math.round(state.beatVolume * 100);
+        dom.liveBeatVolRange.value = String(btPct);
+        dom.liveBeatVolVal.textContent = `${btPct}%`;
+
+        dom.liveOffsetRange.value = String(state.offsetMs);
+        dom.liveOffsetVal.textContent = `${state.offsetMs > 0 ? '+' : ''}${state.offsetMs} ms`;
+      }
+
+      function setVideoAudioOn(on) {
+        state.videoAudioOn = on;
+        dom.videoAudioToggle.checked = on;
+        dom.stageVideo.muted = !on;
+        syncLiveControlsFromState();
+      }
+
+      function setOverlayVolume(pct) {
+        state.overlayVolume = clamp(pct / 100, 0, 1.5);
+        dom.overlayVolRange.value = String(pct);
+        dom.overlayVolVal.textContent = `${pct}%`;
+        dom.liveOverlayVolRange.value = String(pct);
+        dom.liveOverlayVolVal.textContent = `${pct}%`;
+        if (state.overlayGain && state.audioCtx) {
+          state.overlayGain.gain.setTargetAtTime(state.overlayVolume, state.audioCtx.currentTime, 0.02);
+        }
+      }
+
+      function setBeatVolume(pct) {
+        state.beatVolume = clamp(pct / 100, 0, 1);
+        dom.beatVolRange.value = String(pct);
+        dom.beatVolVal.textContent = `${pct}%`;
+        dom.liveBeatVolRange.value = String(pct);
+        dom.liveBeatVolVal.textContent = `${pct}%`;
+        if (state.beatMasterGain && state.audioCtx) {
+          state.beatMasterGain.gain.setTargetAtTime(state.beatVolume, state.audioCtx.currentTime, 0.02);
+        }
+      }
+
+      function setOffsetMs(ms) {
+        state.offsetMs = clamp(ms, -300, 300);
+        const label = `${state.offsetMs > 0 ? '+' : ''}${state.offsetMs} ms`;
+        dom.offsetRange.value = String(state.offsetMs);
+        dom.offsetVal.textContent = label;
+        dom.liveOffsetRange.value = String(state.offsetMs);
+        dom.liveOffsetVal.textContent = label;
+      }
+
+      function bindSegmentedGroup(groupEl, onSelect) {
+        groupEl.addEventListener('click', (e) => {
+          const btn = e.target.closest('.seg-btn');
+          if (!btn) return;
+          groupEl.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          onSelect(btn.dataset.val);
+        });
+      }
+
+      // Video file picker
+      dom.videoFileInput.addEventListener('change', (e) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        state.videoFiles.push(...files);
+        e.target.value = '';
+        renderVideoChips();
+        showToast(`${files.length}本の動画を追加しました`);
+      });
+
+      dom.clearVideosBtn.addEventListener('click', () => {
+        state.videoFiles = [];
+        revokeActiveVideoUrl();
+        renderVideoChips();
+      });
+
+      // Audio file picker + BPM auto-analysis
+      dom.audioFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+
+        state.overlayFile = file;
+        dom.audioBadgeLabel.textContent = '解析中...';
+        dom.audioFileName.textContent = file.name;
+        dom.audioDurationText.textContent = '--:--';
+        dom.audioBpmDetail.textContent = 'ローカルで音声をデコード＆BPM解析しています...';
+        dom.audioStatusBox.classList.add('visible');
+
+        try {
+          const ctx = ensureAudioContext();
+          const buf = await file.arrayBuffer();
+          const decoded = await decodeAudioCompat(ctx, buf);
+          state.overlayBuffer = decoded;
+
+          const analysis = analyzeAudioBufferBpm(decoded, state.maxBpm);
+          state.detectedBpm = analysis.bpm;
+          state.detectedRawBpm = analysis.rawBpm;
+          state.detectedConfidence = analysis.confidence;
+          state.detectedPhaseOffset = analysis.phaseOffset;
+
+          dom.audioDurationText.textContent = formatTime(decoded.duration);
+          if (analysis.confidence >= 1.35) {
+            const halfNote = analysis.rawBpm > state.maxBpm ? `（元 ${analysis.rawBpm} BPM を自動調整）` : '';
+            dom.audioBadgeLabel.textContent = `${analysis.bpm} BPM 同期`;
+            dom.audioBpmDetail.textContent = `検出テンポ: ${analysis.bpm} BPM ${halfNote} — 拍位置に自動同期します`;
+          } else {
+            dom.audioBadgeLabel.textContent = '読込完了';
+            dom.audioBpmDetail.textContent = `ビート成分が穏やかな音源（ASMR等）です。設定中の最大 ${state.maxBpm} BPM を使用します`;
+          }
+          renderCoursePreview();
+          showToast('追加音声を読み込みました');
+        } catch (err) {
+          state.overlayFile = null;
+          state.overlayBuffer = null;
+          dom.audioBadgeLabel.textContent = '読込エラー';
+          dom.audioBpmDetail.textContent = 'この音声形式はブラウザでデコードできませんでした（MP3 / M4A / WAV推奨）';
+          showToast('音声の読み込みに失敗しました');
+        }
+      });
+
+      dom.clearAudioBtn.addEventListener('click', () => {
+        state.overlayFile = null;
+        state.overlayBuffer = null;
+        state.detectedBpm = null;
+        state.detectedRawBpm = null;
+        state.detectedConfidence = 0;
+        dom.audioBadgeLabel.textContent = '未選択';
+        dom.audioStatusBox.classList.remove('visible');
+        renderCoursePreview();
+      });
+
+      // Setup toggles & sliders
+      dom.shuffleToggle.addEventListener('change', (e) => { state.shuffle = e.target.checked; });
+      dom.videoAudioToggle.addEventListener('change', (e) => setVideoAudioOn(e.target.checked));
+      dom.syncAudioBpmToggle.addEventListener('change', (e) => {
+        state.syncAudioBpm = e.target.checked;
+        renderCoursePreview();
+      });
+      dom.audioLoopToggle.addEventListener('change', (e) => { state.audioLoop = e.target.checked; });
+
+      dom.overlayVolRange.addEventListener('input', (e) => setOverlayVolume(Number(e.target.value)));
+      dom.beatVolRange.addEventListener('input', (e) => setBeatVolume(Number(e.target.value)));
+      dom.offsetRange.addEventListener('input', (e) => setOffsetMs(Number(e.target.value)));
+
+      dom.maxBpmRange.addEventListener('input', (e) => {
+        state.maxBpm = Number(e.target.value);
+        dom.maxBpmVal.textContent = `${state.maxBpm} BPM`;
+        if (state.overlayBuffer && state.detectedRawBpm) {
+          state.detectedBpm = foldBpmToCeiling(state.detectedRawBpm, state.maxBpm);
+        }
+        renderCoursePreview();
+      });
+
+      bindSegmentedGroup(dom.switchModeGroup, (val) => { state.switchMode = val; });
+      bindSegmentedGroup(dom.durationGroup, (val) => {
+        state.durationSetting = val;
+        if (val === 'audio' && !state.overlayBuffer) {
+          showToast('追加音声を選ぶとその長さに自動調整されます');
+        }
+        renderCoursePreview();
+      });
+      bindSegmentedGroup(dom.holdCountGroup, (val) => {
+        state.holdCount = parseInt(val, 10) || 0;
+        renderCoursePreview();
+      });
+      bindSegmentedGroup(dom.holdStyleGroup, (val) => {
+        state.holdStyle = val;
+        renderCoursePreview();
+      });
+
+      // Custom label inputs
+      [dom.labelIntro, dom.labelCruise, dom.labelPeak, dom.labelHold, dom.labelFinale].forEach((el) => {
+        el.addEventListener('input', saveLabels);
+      });
+
+      // Tap tempo helper (shared by setup & live player)
+      let tapTimes = [];
+      function handleTapTempo(isLive) {
+        const now = performance.now();
+        if (tapTimes.length > 0 && now - tapTimes[tapTimes.length - 1] > 2400) {
+          tapTimes = [];
+        }
+        tapTimes.push(now);
+        if (tapTimes.length > 6) tapTimes.shift();
+        if (tapTimes.length < 2) {
+          if (!isLive) dom.tapFeedbackText.textContent = 'もう一度タップ...';
+          return;
+        }
+        let sum = 0;
+        for (let i = 1; i < tapTimes.length; i++) sum += tapTimes[i] - tapTimes[i - 1];
+        const avgMs = sum / (tapTimes.length - 1);
+        const tappedBpm = clamp(Math.round(60000 / avgMs), 35, 90);
+
+        if (isLive) {
+          state.maxBpm = tappedBpm;
+          state.bpmLiveDelta = 0;
+          state.syncAudioBpm = false;
+          dom.syncAudioBpmToggle.checked = false;
+          dom.maxBpmRange.value = String(tappedBpm);
+          dom.maxBpmVal.textContent = `${tappedBpm} BPM`;
+          dom.liveSyncBadge.textContent = 'TAP';
+          rebuildUpcomingBeatsLive();
+          showToast(`TAP同期: ${tappedBpm} BPM`);
+        } else {
+          state.maxBpm = tappedBpm;
+          dom.maxBpmRange.value = String(tappedBpm);
+          dom.maxBpmVal.textContent = `${tappedBpm} BPM`;
+          dom.tapFeedbackText.textContent = `計測: ${tappedBpm} BPM`;
+          renderCoursePreview();
+        }
+      }
+
+      dom.setupTapBtn.addEventListener('click', () => handleTapTempo(false));
+      dom.liveTapBtn.addEventListener('click', () => handleTapTempo(true));
+
+      // Start button
+      dom.startBtn.addEventListener('click', startSession);
+
+      // Player HUD actions
+      dom.hudVideoMuteBtn.addEventListener('click', () => {
+        setVideoAudioOn(!state.videoAudioOn);
+        showToast(state.videoAudioOn ? '動画の元音声：ON' : '動画の元音声：ミュート');
+      });
+
+      dom.hudMixerBtn.addEventListener('click', () => {
+        dom.mixerSheet.classList.toggle('open');
+      });
+
+      dom.closeMixerBtn.addEventListener('click', () => {
+        dom.mixerSheet.classList.remove('open');
+      });
+
+      dom.liveVideoAudioToggle.addEventListener('change', (e) => setVideoAudioOn(e.target.checked));
+      dom.liveOverlayVolRange.addEventListener('input', (e) => setOverlayVolume(Number(e.target.value)));
+      dom.liveBeatVolRange.addEventListener('input', (e) => setBeatVolume(Number(e.target.value)));
+      dom.liveOffsetRange.addEventListener('input', (e) => setOffsetMs(Number(e.target.value)));
+
+      dom.hudSkipBtn.addEventListener('click', () => {
+        advanceClip();
+        state.lastClipSwitchTime = getCurrentCourseElapsed();
+      });
+
+      dom.hudPauseBtn.addEventListener('click', () => {
+        if (state.isPaused) resumeSession();
+        else pauseSession();
+      });
+
+      dom.hudExitBtn.addEventListener('click', exitSession);
+
+      dom.bpmDownBtn.addEventListener('click', () => {
+        state.bpmLiveDelta = clamp(state.bpmLiveDelta - 2, -25, 25);
+        rebuildUpcomingBeatsLive();
+        showToast(`ペース調整: 最大 ${getEffectivePeakBpm()} BPM`);
+      });
+
+      dom.bpmUpBtn.addEventListener('click', () => {
+        state.bpmLiveDelta = clamp(state.bpmLiveDelta + 2, -25, 25);
+        rebuildUpcomingBeatsLive();
+        showToast(`ペース調整: 最大 ${getEffectivePeakBpm()} BPM`);
+      });
+
+      // Modal actions
+      dom.modalPrimaryBtn.addEventListener('click', () => {
+        if (state.isCompleted) {
+          startSession();
+        } else {
+          resumeSession();
+        }
+      });
+
+      dom.modalSecondaryBtn.addEventListener('click', exitSession);
+
+      // Tap stage area to toggle Top HUD visibility cleanly
+      dom.stageFrame.addEventListener('click', (e) => {
+        if (
+          e.target.closest('#topHud') ||
+          e.target.closest('#taikoDock') ||
+          e.target.closest('#mixerSheet') ||
+          e.target.closest('#stateModal')
+        ) return;
+        if (dom.mixerSheet.classList.contains('open')) {
+          dom.mixerSheet.classList.remove('open');
+          return;
+        }
+        state.hudHidden = !state.hudHidden;
+        dom.playerScreen.classList.toggle('hud-hidden', state.hudHidden);
+      });
+
+      // Guaranteed memory cleanup on page unload
+      window.addEventListener('pagehide', () => {
+        revokeActiveVideoUrl();
+        stopOverlayAudio();
+        releaseWakeLock();
+      });
+
+      /* ================= INIT ================= */
+      loadSavedLabels();
+      renderVideoChips();
+      renderCoursePreview();
+    })();
+  </script>
+</body>
+</html>
