@@ -754,7 +754,7 @@
       opacity: 0.9;
     }
 
-    /* ================= PLAYER SCREEN ================= */
+    /* ================= PLAYER SCREEN (NON-OVERLAPPING 3-ROW LAYOUT) ================= */
     #playerScreen {
       display: none;
       position: fixed;
@@ -774,14 +774,16 @@
 
     .stage-frame {
       position: relative;
+      display: flex;
+      flex-direction: column;
       width: 100vw;
       height: 100dvh;
-      max-width: calc(100dvh * 9 / 16);
-      background: #050507;
+      max-width: 520px;
+      background: #000;
       overflow: hidden;
     }
 
-    @media (max-aspect-ratio: 9/16), (max-width: 540px) {
+    @media (max-width: 540px) {
       .stage-frame {
         max-width: 100vw;
         width: 100vw;
@@ -789,110 +791,67 @@
       }
     }
 
-    #stageVideo {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      background: #000;
-    }
-
-    #demoCanvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: none;
-    }
-
-    #demoCanvas.active {
-      display: block;
-    }
-
-    /* Subtle top/bottom vignette for HUD legibility */
-    .stage-vignette {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background:
-        linear-gradient(to bottom, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0) 24%),
-        linear-gradient(to top, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0.25) 26%, rgba(0, 0, 0, 0) 46%);
-    }
-
-    /* Top HUD */
+    /* Dedicated Top Bar (never overlaps video) */
     #topHud {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
+      flex: 0 0 auto;
       z-index: 12;
-      padding: calc(12px + var(--safe-top)) 14px 12px;
+      padding: calc(8px + var(--safe-top)) 12px 8px;
+      background: #0b0c0e;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      transition: opacity 0.25s ease, transform 0.25s ease;
-    }
-
-    #playerScreen.hud-hidden #topHud {
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(-8px);
     }
 
     .hud-info {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       min-width: 0;
     }
 
     .phase-pill {
-      padding: 5px 10px;
+      padding: 4px 9px;
       border-radius: 999px;
-      background: rgba(17, 19, 23, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      font-size: 12px;
+      background: var(--surface-raised);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 11.5px;
       font-weight: 700;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 145px;
+      max-width: 128px;
     }
 
     .hud-timer {
       font-size: 13px;
       font-weight: 700;
       color: #fff;
-      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
       white-space: nowrap;
     }
 
     .hud-clip {
-      font-size: 11.5px;
-      color: rgba(255, 255, 255, 0.75);
+      font-size: 11px;
+      color: var(--text-muted);
       white-space: nowrap;
     }
 
     .hud-actions {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
+      flex-shrink: 0;
     }
 
     .hud-btn {
-      width: 38px;
-      height: 38px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(17, 19, 23, 0.72);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--surface-raised);
       color: #fff;
-      font-size: 15px;
+      font-size: 14px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -909,100 +868,129 @@
       border-color: rgba(239, 68, 68, 0.5);
     }
 
-    /* Center / Hold Overlay */
-    #phaseOverlay {
-      position: absolute;
-      left: 16px;
-      right: 16px;
-      bottom: calc(168px + var(--safe-bottom));
-      z-index: 10;
+    /* Dedicated Unobstructed Video Viewport (100% contain, zero UI overlap) */
+    .video-slot {
+      flex: 1 1 0;
+      min-height: 0;
+      position: relative;
+      background: #000;
+      overflow: hidden;
       display: flex;
-      flex-direction: column;
       align-items: center;
-      text-align: center;
-      pointer-events: none;
+      justify-content: center;
+    }
+
+    #stageVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #000;
+    }
+
+    #demoCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+
+    #demoCanvas.active {
+      display: block;
+    }
+
+    /* Dedicated Bottom Taiko & Phase Dock (never overlaps video) */
+    #taikoDock {
+      flex: 0 0 auto;
+      z-index: 12;
+      padding: 8px 12px calc(10px + var(--safe-bottom));
+      background: #0b0c0e;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .dock-phase-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .phase-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .phase-banner.hold-mode {
+      background: rgba(153, 27, 27, 0.85);
+      border-color: rgba(252, 165, 165, 0.5);
+    }
+
+    .phase-banner-text {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .phase-banner-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .phase-banner-sub {
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.82);
+      white-space: nowrap;
     }
 
     .hold-countdown-wrap {
       display: none;
-      flex-direction: column;
       align-items: center;
-      margin-bottom: 10px;
+      flex-shrink: 0;
     }
 
     .hold-countdown-wrap.visible {
-      display: flex;
+      display: inline-flex;
     }
 
     .countdown-ring-box {
       position: relative;
-      width: 116px;
-      height: 116px;
+      width: 38px;
+      height: 38px;
       display: flex;
       align-items: center;
       justify-content: center;
       border-radius: 50%;
-      background: rgba(11, 12, 14, 0.68);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      background: #14161a;
     }
 
     .countdown-ring-svg {
       position: absolute;
       inset: 0;
+      width: 38px;
+      height: 38px;
       transform: rotate(-90deg);
     }
 
     .countdown-num {
-      font-size: 50px;
+      font-size: 16px;
       font-weight: 800;
       line-height: 1;
       color: #fff;
-      letter-spacing: -0.03em;
-      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
-    }
-
-    .phase-banner {
-      padding: 8px 18px;
-      border-radius: 12px;
-      background: rgba(11, 12, 14, 0.64);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      transition: transform 0.2s ease, opacity 0.2s ease;
-    }
-
-    .phase-banner.hold-mode {
-      background: rgba(153, 27, 27, 0.78);
-      border-color: rgba(252, 165, 165, 0.45);
-    }
-
-    .phase-banner-title {
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: 0.02em;
-      color: #fff;
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
-    }
-
-    .phase-banner-sub {
-      font-size: 12.5px;
-      color: rgba(255, 255, 255, 0.85);
-      margin-top: 2px;
-    }
-
-    /* Bottom Taiko Rhythm Dock */
-    #taikoDock {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 12;
-      padding: 8px 12px calc(10px + var(--safe-bottom));
-      background: rgba(11, 12, 14, 0.82);
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
     }
 
     .taiko-meta-row {
@@ -1021,13 +1009,13 @@
     }
 
     .bpm-readout {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
       color: #fff;
     }
 
     .sync-badge {
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 4px;
@@ -1063,7 +1051,7 @@
       background: rgba(255, 255, 255, 0.12);
       border-radius: 999px;
       overflow: hidden;
-      margin-bottom: 7px;
+      margin-bottom: 6px;
     }
 
     #phaseProgressFill {
@@ -1077,7 +1065,7 @@
     #taikoCanvas {
       display: block;
       width: 100%;
-      height: 86px;
+      height: 76px;
       border-radius: 10px;
       background: #101216;
       border: 1px solid rgba(255, 255, 255, 0.1);
@@ -1504,12 +1492,7 @@
   <!-- ================= PLAYER SCREEN ================= -->
   <section id="playerScreen" aria-label="リズム動画プレイヤー">
     <div class="stage-frame" id="stageFrame">
-      <!-- Single reusable video element with mandatory iOS inline attributes -->
-      <video id="stageVideo" playsinline webkit-playsinline preload="auto"></video>
-      <canvas id="demoCanvas" aria-hidden="true"></canvas>
-      <div class="stage-vignette"></div>
-
-      <!-- Top HUD -->
+      <!-- Row 1: Dedicated Top HUD Bar (never overlaps video) -->
       <div id="topHud">
         <div class="hud-info">
           <span class="phase-pill" id="hudPhasePill">準備中</span>
@@ -1525,7 +1508,50 @@
         </div>
       </div>
 
-      <!-- Live Mixer Popover -->
+      <!-- Row 2: Dedicated Unobstructed Video Viewport (object-fit: contain) -->
+      <div class="video-slot" id="videoSlot">
+        <!-- Single reusable video element with mandatory iOS inline attributes -->
+        <video id="stageVideo" playsinline webkit-playsinline preload="auto"></video>
+        <canvas id="demoCanvas" aria-hidden="true"></canvas>
+      </div>
+
+      <!-- Row 3: Dedicated Bottom Phase & Taiko Rhythm Dock (never overlaps video) -->
+      <div id="taikoDock">
+        <div class="dock-phase-row">
+          <div class="phase-banner" id="phaseBanner">
+            <div class="phase-banner-text">
+              <span class="phase-banner-title" id="phaseBannerTitle">スロー導入</span>
+              <span class="phase-banner-sub tabular" id="phaseBannerSub">45 BPM・残り 0:30</span>
+            </div>
+          </div>
+          <div class="hold-countdown-wrap" id="holdCountdownWrap">
+            <div class="countdown-ring-box">
+              <svg class="countdown-ring-svg" viewBox="0 0 116 116">
+                <circle cx="58" cy="58" r="50" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="9"></circle>
+                <circle id="countdownRingArc" cx="58" cy="58" r="50" fill="none" stroke="#ef4444" stroke-width="9" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="0"></circle>
+              </svg>
+              <span class="countdown-num tabular" id="countdownNum">10</span>
+            </div>
+          </div>
+        </div>
+        <div class="taiko-meta-row">
+          <div class="taiko-bpm-group">
+            <span class="bpm-readout tabular" id="liveBpmText">70 BPM</span>
+            <span class="sync-badge" id="liveSyncBadge">AUTO</span>
+          </div>
+          <div class="taiko-nudge">
+            <button type="button" class="nudge-btn" id="bpmDownBtn" aria-label="BPMを下げる">-2</button>
+            <button type="button" class="nudge-btn" id="bpmUpBtn" aria-label="BPMを上げる">+2</button>
+            <button type="button" class="nudge-btn" id="liveTapBtn" aria-label="タップでBPM調整">TAP</button>
+          </div>
+        </div>
+        <div class="phase-progress-track">
+          <div id="phaseProgressFill"></div>
+        </div>
+        <canvas id="taikoCanvas" aria-label="太鼓風リズムレーン"></canvas>
+      </div>
+
+      <!-- On-demand Live Mixer Popover (only shown when user taps mixer icon) -->
       <div id="mixerSheet" role="dialog" aria-label="ライブミキサー">
         <div class="mixer-header">
           <strong>ライブ音声・同期ミキサー</strong>
@@ -1562,42 +1588,6 @@
           </div>
           <input type="range" id="liveOffsetRange" min="-300" max="300" step="10" value="0">
         </div>
-      </div>
-
-      <!-- Center / Hold Phase Overlay -->
-      <div id="phaseOverlay">
-        <div class="hold-countdown-wrap" id="holdCountdownWrap">
-          <div class="countdown-ring-box">
-            <svg class="countdown-ring-svg" width="116" height="116" viewBox="0 0 116 116">
-              <circle cx="58" cy="58" r="50" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="6"></circle>
-              <circle id="countdownRingArc" cx="58" cy="58" r="50" fill="none" stroke="#ef4444" stroke-width="6" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="0"></circle>
-            </svg>
-            <span class="countdown-num tabular" id="countdownNum">10</span>
-          </div>
-        </div>
-        <div class="phase-banner" id="phaseBanner">
-          <div class="phase-banner-title" id="phaseBannerTitle">スロー導入</div>
-          <div class="phase-banner-sub tabular" id="phaseBannerSub">45 BPM・残り 0:30</div>
-        </div>
-      </div>
-
-      <!-- Bottom Taiko Rhythm Lane Dock -->
-      <div id="taikoDock">
-        <div class="taiko-meta-row">
-          <div class="taiko-bpm-group">
-            <span class="bpm-readout tabular" id="liveBpmText">70 BPM</span>
-            <span class="sync-badge" id="liveSyncBadge">AUTO</span>
-          </div>
-          <div class="taiko-nudge">
-            <button type="button" class="nudge-btn" id="bpmDownBtn" aria-label="BPMを下げる">-2</button>
-            <button type="button" class="nudge-btn" id="bpmUpBtn" aria-label="BPMを上げる">+2</button>
-            <button type="button" class="nudge-btn" id="liveTapBtn" aria-label="タップでBPM調整">TAP</button>
-          </div>
-        </div>
-        <div class="phase-progress-track">
-          <div id="phaseProgressFill"></div>
-        </div>
-        <canvas id="taikoCanvas" aria-label="太鼓風リズムレーン"></canvas>
       </div>
 
       <!-- Pause / Complete Modal -->
@@ -4028,7 +4018,7 @@
 
       dom.modalSecondaryBtn.addEventListener('click', exitSession);
 
-      // Tap stage area to toggle Top HUD visibility cleanly
+      // Tap outside mixer closes mixer sheet cleanly (HUD never overlaps video)
       dom.stageFrame.addEventListener('click', (e) => {
         if (
           e.target.closest('#topHud') ||
@@ -4038,10 +4028,7 @@
         ) return;
         if (dom.mixerSheet.classList.contains('open')) {
           dom.mixerSheet.classList.remove('open');
-          return;
         }
-        state.hudHidden = !state.hudHidden;
-        dom.playerScreen.classList.toggle('hud-hidden', state.hudHidden);
       });
 
       // Guaranteed memory cleanup on page unload
