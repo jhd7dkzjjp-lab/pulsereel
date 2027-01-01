@@ -1283,8 +1283,8 @@
       <div class="picker-row">
         <label class="file-trigger" for="audioFileInput">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
-          <span>重ねる音声ファイルを選択（任意）</span>
-          <input id="audioFileInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac">
+          <span>音声・M4A・スマホ動画から選択（任意）</span>
+          <input id="audioFileInput" type="file">
         </label>
         <button type="button" class="btn-ghost" id="clearAudioBtn" title="音声を解除">解除</button>
       </div>
@@ -1356,7 +1356,7 @@
       <div class="control-row">
         <div class="control-label">
           <strong>ビート音の音色</strong>
-          <small>手元の短い効果音ファイル（MP3/WAV/M4A等）を割り当てることも可能</small>
+          <small>Apple MPEG-4 (.m4a) やスマホ動画の音声も効果音として割り当て可能</small>
         </div>
         <button type="button" class="btn-ghost" id="previewBeatBtn" style="min-height:34px;padding:0 10px;">試聴</button>
       </div>
@@ -1370,8 +1370,8 @@
       <div id="customBeatRow" style="display:none;margin-top:10px;">
         <div class="picker-row">
           <label class="file-trigger" for="customBeatInput" style="min-height:42px;font-size:13px;">
-            <span id="customBeatNameLabel">端末からカスタム効果音を選択</span>
-            <input id="customBeatInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac">
+            <span id="customBeatNameLabel">音声・M4A・スマホ動画から効果音を選択</span>
+            <input id="customBeatInput" type="file">
           </label>
           <button type="button" class="btn-ghost" id="customBeatClearBtn" style="min-height:42px;">解除</button>
         </div>
@@ -1614,6 +1614,10 @@
     </div>
   </section>
 
+  <!-- Hidden playsinline media elements for native M4A / video-audio streaming fallback on iOS -->
+  <video id="overlayMediaEl" playsinline webkit-playsinline preload="auto" style="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
+  <video id="customBeatMediaEl" playsinline webkit-playsinline preload="auto" style="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
+
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -1646,7 +1650,10 @@
 
         overlayId: null,
         overlayFile: null,
+        overlayMode: 'none',     // 'none' | 'webaudio' | 'element'
         overlayBuffer: null,     // Decoded AudioBuffer
+        overlayDuration: 0,      // Seconds (works for both webaudio & element)
+        overlayObjectUrl: null,  // Active Blob URL when using element fallback
         detectedBpm: null,       // Folded <= maxBpm
         detectedRawBpm: null,
         detectedConfidence: 0,
@@ -1657,7 +1664,9 @@
         switchMode: '10',        // '10' | '5' | 'beat' | 'full'
         beatSoundMode: 'taiko',  // 'taiko' | 'heartbeat' | 'soft' | 'custom'
         customBeatId: null,
+        customBeatMode: 'none',  // 'none' | 'webaudio' | 'element'
         customBeatBuffer: null,
+        customBeatObjectUrl: null,
         customBeatName: '',
         videoAudioOn: true,
         syncAudioBpm: true,
@@ -1719,6 +1728,8 @@
         playerScreen: $('playerScreen'),
         stageFrame: $('stageFrame'),
         stageVideo: $('stageVideo'),
+        overlayMediaEl: $('overlayMediaEl'),
+        customBeatMediaEl: $('customBeatMediaEl'),
         demoCanvas: $('demoCanvas'),
         taikoCanvas: $('taikoCanvas'),
 
@@ -2043,8 +2054,8 @@
       }
 
       function computeTotalDuration() {
-        if (state.durationSetting === 'audio' && state.overlayBuffer) {
-          return clamp(Math.round(state.overlayBuffer.duration), 45, 900);
+        if (state.durationSetting === 'audio' && state.overlayDuration > 0) {
+          return clamp(Math.round(state.overlayDuration), 45, 900);
         }
         const n = parseInt(state.durationSetting, 10);
         return Number.isFinite(n) ? n : 180;
@@ -2221,22 +2232,36 @@
           return;
         }
 
-        // Custom local hitsound file (decoded AudioBuffer)
-        if (state.beatSoundMode === 'custom' && state.customBeatBuffer) {
+        // Custom local hitsound file (Web Audio AudioBuffer or native media element fallback)
+        if (state.beatSoundMode === 'custom' && state.customBeatMode === 'webaudio' && state.customBeatBuffer) {
           const src = ctx.createBufferSource();
           const gain = ctx.createGain();
           src.buffer = state.customBeatBuffer;
           src.playbackRate.value = beat.isAccent ? 1.0 : 1.04;
-          const maxLen = Math.min(state.customBeatBuffer.duration, 0.55);
+          const maxLen = Math.min(state.customBeatBuffer.duration, 0.75);
           const peakGain = beat.isAccent ? 1.05 : 0.82;
           gain.gain.setValueAtTime(peakGain, t);
-          if (state.customBeatBuffer.duration > 0.55) {
-            gain.gain.setValueAtTime(peakGain, t + 0.42);
+          if (state.customBeatBuffer.duration > 0.75) {
+            gain.gain.setValueAtTime(peakGain, t + 0.58);
             gain.gain.exponentialRampToValueAtTime(0.0001, t + maxLen);
           }
           src.connect(gain);
           gain.connect(state.beatMasterGain);
           src.start(t, 0, maxLen);
+          return;
+        }
+        if (state.beatSoundMode === 'custom' && state.customBeatMode === 'element' && state.customBeatObjectUrl) {
+          const delayMs = Math.max(0, Math.round((t - ctx.currentTime) * 1000));
+          setTimeout(() => {
+            if (!state.customBeatObjectUrl || state.beatVolume <= 0.001) return;
+            const el = dom.customBeatMediaEl;
+            try {
+              el.volume = clamp(state.beatVolume, 0, 1);
+              el.muted = false;
+              el.currentTime = 0;
+              el.play().catch(() => {});
+            } catch (_) {}
+          }, delayMs);
           return;
         }
 
@@ -2346,21 +2371,38 @@
       /* ================= OVERLAY AUDIO PLAYBACK ================= */
       function startOverlayAudio(offsetSec) {
         stopOverlayAudio();
-        if (!state.overlayBuffer || !state.audioCtx || !state.overlayGain) return;
-        const ctx = state.audioCtx;
-        const src = ctx.createBufferSource();
-        src.buffer = state.overlayBuffer;
-        src.loop = state.audioLoop;
-        src.connect(state.overlayGain);
+        if (state.overlayMode === 'webaudio') {
+          if (!state.overlayBuffer || !state.audioCtx || !state.overlayGain) return;
+          const ctx = state.audioCtx;
+          const src = ctx.createBufferSource();
+          src.buffer = state.overlayBuffer;
+          src.loop = state.audioLoop;
+          src.connect(state.overlayGain);
 
-        const dur = state.overlayBuffer.duration;
-        const startPos = state.audioLoop ? (offsetSec % dur) : Math.min(offsetSec, Math.max(0, dur - 0.05));
-        if (!state.audioLoop && offsetSec >= dur) return;
+          const dur = state.overlayBuffer.duration;
+          const startPos = state.audioLoop ? (offsetSec % dur) : Math.min(offsetSec, Math.max(0, dur - 0.05));
+          if (!state.audioLoop && offsetSec >= dur) return;
 
-        try {
-          src.start(ctx.currentTime, startPos);
-          state.overlaySource = src;
-        } catch (_) {}
+          try {
+            src.start(ctx.currentTime, startPos);
+            state.overlaySource = src;
+          } catch (_) {}
+          return;
+        }
+
+        if (state.overlayMode === 'element' && state.overlayObjectUrl) {
+          const el = dom.overlayMediaEl;
+          el.loop = state.audioLoop;
+          el.muted = state.overlayVolume <= 0.001;
+          el.volume = clamp(state.overlayVolume, 0, 1);
+          const dur = state.overlayDuration || el.duration || 0;
+          if (dur > 0) {
+            const startPos = state.audioLoop ? (offsetSec % dur) : Math.min(offsetSec, Math.max(0, dur - 0.05));
+            if (!state.audioLoop && offsetSec >= dur) return;
+            try { el.currentTime = startPos; } catch (_) {}
+          }
+          el.play().catch(() => {});
+        }
       }
 
       function stopOverlayAudio() {
@@ -2371,6 +2413,9 @@
           } catch (_) {}
           state.overlaySource = null;
         }
+        try {
+          dom.overlayMediaEl.pause();
+        } catch (_) {}
       }
 
       /* ================= LOCAL INDEXEDDB MEDIA LIBRARY (META + BLOBS SPLIT) ================= */
@@ -3388,53 +3433,146 @@
         renderSavedMediaUI();
       }
 
+      function probeMediaElement(el, blob) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(blob);
+          let settled = false;
+          const cleanup = () => {
+            el.removeEventListener('loadedmetadata', onLoaded);
+            el.removeEventListener('error', onError);
+            clearTimeout(timer);
+          };
+          const onLoaded = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolve({ url, duration: Number.isFinite(el.duration) ? el.duration : 0 });
+          };
+          const onError = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            URL.revokeObjectURL(url);
+            reject(new Error('media load failed'));
+          };
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            URL.revokeObjectURL(url);
+            reject(new Error('media probe timeout'));
+          }, 8000);
+
+          el.addEventListener('loadedmetadata', onLoaded, { once: true });
+          el.addEventListener('error', onError, { once: true });
+          el.src = url;
+          el.load();
+        });
+      }
+
+      function revokeOverlayObjectUrl() {
+        if (state.overlayObjectUrl) {
+          try { URL.revokeObjectURL(state.overlayObjectUrl); } catch (_) {}
+          state.overlayObjectUrl = null;
+        }
+        dom.overlayMediaEl.pause();
+        dom.overlayMediaEl.removeAttribute('src');
+        dom.overlayMediaEl.load();
+      }
+
+      function revokeCustomBeatObjectUrl() {
+        if (state.customBeatObjectUrl) {
+          try { URL.revokeObjectURL(state.customBeatObjectUrl); } catch (_) {}
+          state.customBeatObjectUrl = null;
+        }
+        dom.customBeatMediaEl.pause();
+        dom.customBeatMediaEl.removeAttribute('src');
+        dom.customBeatMediaEl.load();
+      }
+
       async function loadOverlayAudioBlob(blob, name, id, silent = false) {
+        revokeOverlayObjectUrl();
         state.overlayId = id || null;
         state.overlayFile = blob;
+        state.overlayMode = 'none';
+        state.overlayBuffer = null;
+        state.overlayDuration = 0;
+
         dom.audioBadgeLabel.textContent = '解析中...';
         dom.audioFileName.textContent = name;
         dom.audioDurationText.textContent = '--:--';
         dom.audioBpmDetail.textContent = 'ローカルで音声をデコード＆BPM解析しています...';
         dom.audioStatusBox.classList.add('visible');
 
-        try {
-          const ctx = ensureAudioContext();
-          const buf = await blob.arrayBuffer();
-          const decoded = await decodeAudioCompat(ctx, buf);
-          state.overlayBuffer = decoded;
+        // 1. Try Web Audio decodeAudioData first for files <= 25MB (works for MP3/WAV/M4A/MP4/MOV on iOS CoreAudio)
+        const MAX_WEBAUDIO_BYTES = 25 * 1024 * 1024;
+        if (blob.size <= MAX_WEBAUDIO_BYTES) {
+          try {
+            const ctx = ensureAudioContext();
+            const buf = await blob.arrayBuffer();
+            const decoded = await decodeAudioCompat(ctx, buf);
+            state.overlayMode = 'webaudio';
+            state.overlayBuffer = decoded;
+            state.overlayDuration = decoded.duration;
 
-          const analysis = analyzeAudioBufferBpm(decoded, state.maxBpm);
-          state.detectedBpm = analysis.bpm;
-          state.detectedRawBpm = analysis.rawBpm;
-          state.detectedConfidence = analysis.confidence;
-          state.detectedPhaseOffset = analysis.phaseOffset;
+            const analysis = analyzeAudioBufferBpm(decoded, state.maxBpm);
+            state.detectedBpm = analysis.bpm;
+            state.detectedRawBpm = analysis.rawBpm;
+            state.detectedConfidence = analysis.confidence;
+            state.detectedPhaseOffset = analysis.phaseOffset;
 
-          dom.audioDurationText.textContent = formatTime(decoded.duration);
-          if (analysis.confidence >= 1.35) {
-            const halfNote = analysis.rawBpm > state.maxBpm ? `（元 ${analysis.rawBpm} BPM を自動調整）` : '';
-            dom.audioBadgeLabel.textContent = `${analysis.bpm} BPM 同期`;
-            dom.audioBpmDetail.textContent = `検出テンポ: ${analysis.bpm} BPM ${halfNote} — 拍位置に自動同期します`;
-          } else {
-            dom.audioBadgeLabel.textContent = '読込完了';
-            dom.audioBpmDetail.textContent = `ビート成分が穏やかな音源（ASMR等）です。設定中の最大 ${state.maxBpm} BPM を使用します`;
+            dom.audioDurationText.textContent = formatTime(decoded.duration);
+            if (analysis.confidence >= 1.35) {
+              const halfNote = analysis.rawBpm > state.maxBpm ? `（元 ${analysis.rawBpm} BPM を自動調整）` : '';
+              dom.audioBadgeLabel.textContent = `${analysis.bpm} BPM 同期`;
+              dom.audioBpmDetail.textContent = `検出テンポ: ${analysis.bpm} BPM ${halfNote} — 拍位置に自動同期します`;
+            } else {
+              dom.audioBadgeLabel.textContent = '読込完了';
+              dom.audioBpmDetail.textContent = `音声トラックを読み込みました（設定中の最大 ${state.maxBpm} BPM を使用）`;
+            }
+            saveLastSelection();
+            renderSavedMediaUI();
+            renderCoursePreview();
+            if (!silent) showToast(`音声を選択しました: ${name}`);
+            return;
+          } catch (_) {
+            // Fall through to native streaming fallback below
           }
+        }
+
+        // 2. Native <video playsinline> hardware streaming fallback (supports ALAC M4A, Voice Memos, large ASMR & phone MOV/MP4 videos)
+        try {
+          const { url, duration } = await probeMediaElement(dom.overlayMediaEl, blob);
+          state.overlayMode = 'element';
+          state.overlayObjectUrl = url;
+          state.overlayDuration = duration;
+          state.detectedBpm = null;
+          state.detectedRawBpm = null;
+          state.detectedConfidence = 0;
+
+          dom.audioDurationText.textContent = duration > 0 ? formatTime(duration) : '--:--';
+          dom.audioBadgeLabel.textContent = 'ストリーミング';
+          dom.audioBpmDetail.textContent = `Apple MPEG-4 / 動画音声として読込完了（設定中の最大 ${state.maxBpm} BPM または TAP で調整可能）`;
           saveLastSelection();
           renderSavedMediaUI();
           renderCoursePreview();
-          if (!silent) showToast(`音声を選択しました: ${name}`);
+          if (!silent) showToast(`音声（ストリーミング）を選択しました: ${name}`);
         } catch (_) {
           clearOverlayAudioState();
           dom.audioBadgeLabel.textContent = '読込エラー';
-          dom.audioBpmDetail.textContent = 'この音声形式はブラウザでデコードできませんでした（MP3 / M4A / WAV推奨）';
+          dom.audioBpmDetail.textContent = 'このファイルから音声を読み込めませんでした（音声または動画ファイルを選択してください）';
           dom.audioStatusBox.classList.add('visible');
           if (!silent) showToast('音声の読み込みに失敗しました');
         }
       }
 
       function clearOverlayAudioState() {
+        revokeOverlayObjectUrl();
         state.overlayId = null;
         state.overlayFile = null;
+        state.overlayMode = 'none';
         state.overlayBuffer = null;
+        state.overlayDuration = 0;
         state.detectedBpm = null;
         state.detectedRawBpm = null;
         state.detectedConfidence = 0;
@@ -3460,11 +3598,36 @@
       }
 
       async function loadCustomBeatBlob(blob, name, id, switchModeToCustom = true, silent = false) {
+        revokeCustomBeatObjectUrl();
+        state.customBeatMode = 'none';
+        state.customBeatBuffer = null;
         dom.customBeatNameLabel.textContent = '読み込み中...';
+
+        // 1. Try Web Audio decodeAudioData first (ideal for crisp zero-latency beats; works for M4A / MP4 / MOV on iOS)
+        if (blob.size <= 15 * 1024 * 1024) {
+          try {
+            const ctx = ensureAudioContext();
+            const buf = await blob.arrayBuffer();
+            state.customBeatBuffer = await decodeAudioCompat(ctx, buf);
+            state.customBeatMode = 'webaudio';
+            state.customBeatName = name;
+            state.customBeatId = id || null;
+            dom.customBeatNameLabel.textContent = `設定済: ${name}`;
+            if (switchModeToCustom) setBeatSoundModeUI('custom');
+            saveLastSelection();
+            renderSavedMediaUI();
+            if (!silent) showToast(`カスタム音を設定しました: ${name}`);
+            return;
+          } catch (_) {
+            // Fall through to native element fallback
+          }
+        }
+
+        // 2. Native media element fallback for ALAC M4A / large phone videos
         try {
-          const ctx = ensureAudioContext();
-          const buf = await blob.arrayBuffer();
-          state.customBeatBuffer = await decodeAudioCompat(ctx, buf);
+          const { url } = await probeMediaElement(dom.customBeatMediaEl, blob);
+          state.customBeatMode = 'element';
+          state.customBeatObjectUrl = url;
           state.customBeatName = name;
           state.customBeatId = id || null;
           dom.customBeatNameLabel.textContent = `設定済: ${name}`;
@@ -3479,10 +3642,12 @@
       }
 
       function clearCustomBeatState() {
+        revokeCustomBeatObjectUrl();
         state.customBeatId = null;
+        state.customBeatMode = 'none';
         state.customBeatBuffer = null;
         state.customBeatName = '';
-        dom.customBeatNameLabel.textContent = '端末からカスタム効果音を選択';
+        dom.customBeatNameLabel.textContent = '音声・M4A・スマホ動画から効果音を選択';
       }
 
       async function selectSavedCustomBeat(meta, switchModeToCustom = true, silent = false) {
@@ -3523,7 +3688,7 @@
 
       function updateStartButtonSubtitle() {
         const vCount = state.videoFiles.length;
-        const hasAudio = !!state.overlayBuffer;
+        const hasAudio = state.overlayMode !== 'none';
         const bpm = getEffectivePeakBpm();
         if (vCount === 0) {
           dom.startBtnSub.textContent = hasAudio
@@ -3568,6 +3733,10 @@
         dom.liveOverlayVolVal.textContent = `${pct}%`;
         if (state.overlayGain && state.audioCtx) {
           state.overlayGain.gain.setTargetAtTime(state.overlayVolume, state.audioCtx.currentTime, 0.02);
+        }
+        if (state.overlayMode === 'element') {
+          dom.overlayMediaEl.muted = state.overlayVolume <= 0.001;
+          dom.overlayMediaEl.volume = clamp(state.overlayVolume, 0, 1);
         }
       }
 
@@ -3692,7 +3861,10 @@
         state.syncAudioBpm = e.target.checked;
         renderCoursePreview();
       });
-      dom.audioLoopToggle.addEventListener('change', (e) => { state.audioLoop = e.target.checked; });
+      dom.audioLoopToggle.addEventListener('change', (e) => {
+        state.audioLoop = e.target.checked;
+        if (state.overlayMode === 'element') dom.overlayMediaEl.loop = state.audioLoop;
+      });
 
       dom.overlayVolRange.addEventListener('input', (e) => setOverlayVolume(Number(e.target.value)));
       dom.beatVolRange.addEventListener('input', (e) => setBeatVolume(Number(e.target.value)));
@@ -3740,7 +3912,7 @@
       });
       bindSegmentedGroup(dom.durationGroup, (val) => {
         state.durationSetting = val;
-        if (val === 'audio' && !state.overlayBuffer) {
+        if (val === 'audio' && state.overlayMode === 'none') {
           showToast('追加音声を選ぶとその長さに自動調整されます');
         }
         renderCoursePreview();
@@ -3875,6 +4047,8 @@
       // Guaranteed memory cleanup on page unload
       window.addEventListener('pagehide', () => {
         revokeActiveVideoUrl();
+        revokeOverlayObjectUrl();
+        revokeCustomBeatObjectUrl();
         stopOverlayAudio();
         releaseWakeLock();
       });
